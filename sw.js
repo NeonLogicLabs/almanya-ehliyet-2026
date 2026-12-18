@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fahrschule-gold-v35';
+const CACHE_NAME = 'fahrschule-gold-v36';
 // Uygulama kabuğu. Şifreli yayında questions_full.js yoktur (yerine sifreli/sorular.bin);
 // bu yüzden dosyalar tek tek ve hata yutularak önbelleğe alınır.
 const CORE_ASSETS = [
@@ -104,15 +104,31 @@ async function medyaIstegi(req, ad) {
   try { sifreli = await onbellektenYaDaAgdan(cache, sifreliUrl); } catch (_) { sifreli = null; }
 
   if (sifreli && sifreli.status === 200) {
-    const anahtar = await anahtarOku();
+    const coz = async (yanit, anahtar) => {
+      const u8 = new Uint8Array(await yanit.arrayBuffer());
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, anahtar, u8.slice(12));
+    };
+    let anahtar = await anahtarOku();
     if (!anahtar) return new Response('Kilitli', { status: 401 });
     try {
-      const u8 = new Uint8Array(await sifreli.arrayBuffer());
-      const duz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, anahtar, u8.slice(12));
-      return aralikliYanit(req, duz, tur);
+      return aralikliYanit(req, await coz(sifreli, anahtar), tur);
     } catch (_) {
-      anahtarBellek = null; // anahtar eskimiş olabilir; bir sonraki istekte yeniden oku
-      return new Response('Çözülemedi', { status: 403 });
+      // Ana anahtar yenilenmiş olabilir (bir kullanıcı silindi): önbellekteki eski şifreli kopyayı at,
+      // anahtarı IndexedDB'den yeniden oku, dosyayı ağdan taze alıp bir kez daha dene.
+      anahtarBellek = null;
+      try {
+        await cache.delete(sifreliUrl);
+        const taze = await fetch(sifreliUrl, { cache: 'reload' });
+        if (taze.status !== 200) return taze;
+        anahtar = await anahtarOku();
+        if (!anahtar) return new Response('Kilitli', { status: 401 });
+        const duz = await coz(taze.clone(), anahtar);
+        await cache.put(sifreliUrl, taze);
+        return aralikliYanit(req, duz, tur);
+      } catch (_) {
+        anahtarBellek = null;
+        return new Response('Çözülemedi', { status: 403 });
+      }
     }
   }
 

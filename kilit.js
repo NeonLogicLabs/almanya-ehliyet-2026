@@ -8,7 +8,8 @@
    Akış:
    1. sifreli/kilit.json yoksa (yerel kaynak klasörü) → düz dosyalarla açılır.
    2. Varsa: cihazda kayıtlı anahtar yoksa giriş ekranı gösterilir.
-      Şifre → PBKDF2-SHA256 (600.000 tur) → AES anahtarı. Anahtar,
+      Şifre → PBKDF2-SHA256 (600.000 tur) → kullanıcı anahtarı → (sürüm 2) kilit.json'daki
+      kayıtlardan biri açılır → ANA anahtar (her kişinin ayrı şifresi, bkz. tools/kasa.mjs). Anahtar,
       dışa aktarılamaz CryptoKey olarak IndexedDB'de saklanır (şifre saklanmaz).
    3. sorular.bin çözülür ve çalıştırılır, ardından app.js yüklenir.
    4. Resim/videoları service worker (sw.js) aynı anahtarla çözer.
@@ -16,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SURUM = '35';
+  const SURUM = '36';
   const IDB_AD = 'ehliyet-kilit';
   const IDB_DEPO = 'anahtar';
   const IDB_ANAHTAR = 'k';
@@ -62,14 +63,30 @@
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12) }, anahtar, u8.slice(12));
   }
 
-  async function sifredenAnahtar(sifre, kilit) {
+  async function sifredenBitler(sifre, kilit) {
     const temel = await crypto.subtle.importKey('raw', enc.encode(sifre), 'PBKDF2', false, ['deriveBits']);
-    const bitler = await crypto.subtle.deriveBits(
+    return crypto.subtle.deriveBits(
       { name: 'PBKDF2', hash: 'SHA-256', salt: b64Bayt(kilit.tuz), iterations: kilit.tekrar },
       temel, 256
     );
+  }
+
+  // Sürüm 1: içerik doğrudan ortak şifrenin anahtarıyla şifreli.
+  // Sürüm 2 (kişiye özel şifre): şifre bir "kullanıcı anahtarı" verir; bu anahtar kilit.json'daki
+  // kayıtlardan birini açabilirse içindeki ANA anahtar elde edilir. Şifre listede yoksa null.
+  async function sifredenAnahtar(sifre, kilit) {
+    const bitler = await sifredenBitler(sifre, kilit);
+    let ham = bitler;
+    if (kilit.surum >= 2) {
+      const kek = await crypto.subtle.importKey('raw', bitler, { name: 'AES-GCM' }, false, ['decrypt']);
+      ham = null;
+      for (const k of kilit.kullanicilar || []) {
+        try { ham = await coz(kek, b64Bayt(k.sarili)); break; } catch (_) { /* başka kullanıcının kaydı */ }
+      }
+      if (!ham) return null;
+    }
     // Dışa aktarılamaz: kod bile ham anahtarı geri okuyamaz.
-    return crypto.subtle.importKey('raw', bitler, { name: 'AES-GCM' }, false, ['decrypt']);
+    return crypto.subtle.importKey('raw', ham, { name: 'AES-GCM' }, false, ['decrypt']);
   }
 
   async function anahtarDogruMu(anahtar, kilit) {
@@ -148,7 +165,7 @@
         <form autocomplete="on">
           <div style="font-size:40px;">🔐</div>
           <h1>Führerschein 2026 GOLD</h1>
-          <p>İçerik şifrelidir. Şifreyi bir kez gir; bu cihaz hatırlar.</p>
+          <p>İçerik şifrelidir. ${kilit.surum >= 2 ? 'Sana verilen kişisel şifreni' : 'Şifreyi'} bir kez gir; bu cihaz hatırlar.</p>
           <input type="password" name="sifre" placeholder="Şifre" required autocomplete="current-password" />
           <div class="hata"></div>
           <button type="submit">🔓 Kilidi Aç</button>
@@ -168,7 +185,7 @@
         btn.textContent = '⏳ Açılıyor...';
         try {
           const anahtar = await sifredenAnahtar(inp.value, kilit);
-          if (await anahtarDogruMu(anahtar, kilit)) {
+          if (anahtar && await anahtarDogruMu(anahtar, kilit)) {
             try { await anahtarYaz(anahtar); } catch (_) { /* gizli sekme: yalnız bu oturum */ }
             kap.remove();
             resolve(anahtar);
@@ -222,13 +239,17 @@
     }
 
     let anahtar = await anahtarOku();
+    let mesaj = '';
     if (anahtar && !(await anahtarDogruMu(anahtar, kilit))) {
-      await anahtarSil(); // şifre değişmiş
+      await anahtarSil(); // ana anahtar yenilenmiş (kullanıcı silindi / şifreler değişti)
       anahtar = null;
+      mesaj = 'Erişim yenilendi: kişisel şifreni bir kez daha gir.';
     }
-    if (!anahtar) anahtar = await girisEkrani(kilit);
+    if (!anahtar) anahtar = await girisEkrani(kilit, mesaj);
 
-    const yanit = await fetch(`sifreli/sorular.bin?v=${SURUM}`);
+    // Adreste ana anahtarın izi var: anahtar yenilenince (kullanıcı silindi) önbellekteki eski kopya kullanılmaz.
+    const anahtarIzi = encodeURIComponent(String(kilit.kontrol || '').slice(0, 16));
+    const yanit = await fetch(`sifreli/sorular.bin?v=${SURUM}&k=${anahtarIzi}`);
     if (!yanit.ok) throw new Error('Soru dosyası alınamadı (' + yanit.status + ')');
     const duz = await coz(anahtar, await yanit.arrayBuffer());
     const url = URL.createObjectURL(new Blob([duz], { type: 'text/javascript' }));

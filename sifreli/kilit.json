@@ -1,7 +1,21 @@
 {
-  "surum": 1,
-  "algoritma": "PBKDF2-SHA256 + AES-256-GCM",
-  "tuz": "lN+KkMwwl11U7eNRlKIN5A==",
+  "surum": 2,
+  "algoritma": "PBKDF2-SHA256 + AES-256-GCM (kişiye özel şifre)",
+  "tuz": "lUsl+sRXsO8mo28DXlZOLg==",
   "tekrar": 600000,
-  "kontrol": "jqI/xHuvDQbsluiE3uK6X1LkTDajGq1R2bn7tNzBYDU6kSmkLKy+eYHF0Us="
+  "kontrol": "jqI/xHuvDQbsluiE3uK6X1LkTDajGq1R2bn7tNzBYDU6kSmkLKy+eYHF0Us=",
+  "kullanicilar": [
+    {
+      "id": "17607a79bc3c",
+      "sarili": "bp03wAKfXMFHwdM1uobVIag6em9h6GrskSv8QgfmtdfzAeXQiUzAMCGgxNdy0GByJzHbiOCfYhPOw1P+"
+    },
+    {
+      "id": "c2e2c43075d9",
+      "sarili": "d1WF5g/TAqawB9g6Q5xHyD6NnmjaFbYaUglW5/ToLl0rXT6b7qUZBfrrdOvaxavPQZG7+injqgOqTKSv"
+    },
+    {
+      "id": "3e449a2155fd",
+      "sarili": "/tlFJ1J8es9RY8GZkNWwZM4IrzF1HhKkPTicrHQIn7EKN2gOzjea/rlQol6H9z2KvCXUBleMvIQPM1RG"
+    }
+  ]
 }
