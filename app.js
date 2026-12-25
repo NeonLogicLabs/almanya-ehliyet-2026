@@ -610,7 +610,8 @@ function refreshDashboard() { renderDashUst(); }
 // kuralları") ya da dar bir listede (Tekrar/Hatalarım/puan süzgeçli) çalışır. O yüzden önce HERHANGİ
 // bir süzgeçte (dar listeler dahil) en son çalışılan soru bu gruba aitse doğrudan ona gidilir; o
 // yoksa grubun kendisinin ya da alt konularının (süzgeçsiz) en son kaydı kullanılır; o da yoksa
-// grubun kendisinden, baştan açılır.
+// (hiç kayıt yok — ör. ilerleme yalnız SINAVLARDAN geldiyse, sınav hiç konum kaydetmez) baştan
+// değil, zaten öğrenilmiş soruları atlayıp ilk eksik soruya açılır.
 function openClassStudy(clsName) {
   const en = enYakinZamanliKonum(clsName);
   aramaVeTuruSifirla();
@@ -621,6 +622,9 @@ function openClassStudy(clsName) {
   if (en && en.kod) {
     const i = studyFiltered.findIndex(q => q.code === en.kod);
     if (i >= 0) selectStudyQuestion(i);
+  } else if (!filtreKonumOku()[filtreAnahtari()]) {
+    const ilkEksik = studyFiltered.findIndex(q => getLeitnerBox(q.code) !== 'learned');
+    if (ilkEksik > 0) selectStudyQuestion(ilkEksik);
   }
   switchView('study');
 }

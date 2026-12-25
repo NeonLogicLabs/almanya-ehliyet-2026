@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SURUM = '44';
+  const SURUM = '45';
   const IDB_AD = 'ehliyet-kilit';
   const IDB_DEPO = 'anahtar';
   const IDB_ANAHTAR = 'k';
