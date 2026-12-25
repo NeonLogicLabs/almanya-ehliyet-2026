@@ -2050,3 +2050,12 @@ html.sinav-acik, html.sinav-acik body { overscroll-behavior-y: contain; }
   .levha-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .levha-resim, .levha-resim > img { height: 118px; } .levha-soru { font-size: 13.5px; padding-inline: 11px; } .levha-kart .fc-ans { margin-inline: 8px; } .fc-ipucu { padding-inline: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .mesafe-yol i, .sayi-ok { transition: none; } }
+
+/* v41: sınıf kartlarında çalışma satırları */
+.sinif-calis { display: grid; gap: 8px; }
+.calis-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 11px 13px 12px; border: 1px solid var(--border-light); border-radius: 14px; background: var(--input-bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.calis-satir:hover { border-color: var(--primary); } .calis-satir:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.calis-ad b { display: block; font-size: 15px; font-weight: 650; } .calis-ad small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.calis-yuzde { font-family: var(--f-veri); font-size: 15px; font-weight: 600; }
+.calis-cubuk { grid-column: 1 / -1; height: 5px; border-radius: 9px; background: var(--sunken); overflow: hidden; } .calis-cubuk i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.class-card-actions .sinif-sayi { order: 0; grid-column: auto; }

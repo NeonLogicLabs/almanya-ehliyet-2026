@@ -376,7 +376,7 @@ function speakCurrentQuestion() {
 // ── Dashboard Logic ──────────────────────────────────────────────────────
 function refreshDashboard() {
   renderDashUst();
-  sinifKonumlariniGoster();
+  sinifCalisSatirlari();
   // Eski (2026 havuzunda olmayan) Kod 95 soruları çalışma listesinde görünmediği için sayılmaz;
   // yoksa hazırlık yüzdesi hiç %100 olamaz ve "Hatalarım" sayısı listeyle tutmaz.
   const havuz = DB.filter(q => !isEskiKod95(q));
@@ -577,15 +577,28 @@ function filtreKonumYaz(m) {
   for (const [k, v] of Object.entries(m || {})) if (k.endsWith('|') && v && typeof v.code === 'string') temiz[k] = { code: v.code, ts: +v.ts || 0 };
   try { localStorage.setItem(FILTRE_KONUM_KEY, JSON.stringify(temiz)); } catch (_) {}
 }
-// Sınıf kartlarında "Kaldığın yer: 11 / 559" satırı
-function sinifKonumlariniGoster() {
+// Sınıf kartlarında çalışma satırları (v41): sınavda çıkan her soru grubu ayrı düğme, kendi ilerlemesi ve kaldığın yerle.
+// Temel (Grundstoff) sorular eskiden kartlarda yoktu; oysa B sınavının 30 sorusunun 20'si onlardan gelir.
+const SINIF_GRUPLARI = {
+  'Klasse B': [['Grundstoff', 'Temel sorular', '20 soru'], ['Klasse B', 'B soruları', '10 soru']],
+  'Klasse C': [['Grundstoff', 'Temel sorular', '10 soru'], ['Klasse C', 'C soruları', '27 soru']],
+  'Klasse CE': [['Grundstoff', 'Temel sorular', '10 soru'], ['Klasse CE', 'CE soruları', '20 soru']],
+  'Kod 95': [['Kod 95', 'Kod 95 soruları', '50 soru']]
+};
+function sinifCalisSatirlari() {
   const m = filtreKonumOku();
-  document.querySelectorAll('.class-konum[data-sinif]').forEach(el => {
-    const sinif = el.dataset.sinif;
-    const k = m[filtreAnahtari(sinif, 'ALL', 'ALL', 'ALL', '')];
-    const liste = k ? DB.filter(q => questionBelongsToClass(q, sinif) && !isEskiKod95(q)) : [];
-    const i = k ? liste.findIndex(q => q.code === k.code) : -1;
-    el.textContent = i >= 0 ? `📍 Kaldığın yer: ${i + 1} / ${liste.length}` : '';
+  document.querySelectorAll('.sinif-calis[data-sinif]').forEach(el => {
+    el.innerHTML = (SINIF_GRUPLARI[el.dataset.sinif] || []).map(([grup, ad, sinavda]) => {
+      const liste = DB.filter(q => questionBelongsToClass(q, grup) && !isEskiKod95(q));
+      const k = m[filtreAnahtari(grup, 'ALL', 'ALL', 'ALL', '')];
+      const yer = k ? liste.findIndex(q => q.code === k.code) + 1 : 0;
+      const kutu = liste.map(q => getLeitnerBox(q.code));
+      const yuzde = Math.round((kutu.filter(b => b === 'learned').length + kutu.filter(b => b === 'learning').length * 0.5) / Math.max(1, liste.length) * 100);
+      return `<button type="button" class="calis-satir" onclick="openClassStudy('${grup}')">
+        <span class="calis-ad"><b>${ad}</b><small>${yer ? `${yer}. sorudasın · ` : ''}${liste.length} soru · sınavda ${sinavda}</small></span>
+        <span class="calis-yuzde">%${yuzde}</span>
+        <span class="calis-cubuk" aria-hidden="true"><i style="width:${yuzde}%"></i></span></button>`;
+    }).join('');
   });
 }
 
