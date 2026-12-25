@@ -610,10 +610,18 @@ function refreshDashboard() { renderDashUst(); }
 // kuralları") ya da dar bir listede (Tekrar/Hatalarım/puan süzgeçli) çalışır. O yüzden önce HERHANGİ
 // bir süzgeçte (dar listeler dahil) en son çalışılan soru bu gruba aitse doğrudan ona gidilir; o
 // yoksa grubun kendisinin ya da alt konularının (süzgeçsiz) en son kaydı kullanılır; o da yoksa
-// (hiç kayıt yok — ör. ilerleme yalnız SINAVLARDAN geldiyse, sınav hiç konum kaydetmez) baştan
-// değil, hiç görülmemiş (unseen) ilk soruya açılır. Not: "öğrenilmemiş" (learned olmayan) yeterli
-// değil — gerçek veride kod sırasındaki ilk soru genelde zaten bir kez denenmiş (gelişiyor/yanlış)
-// olur, o yüzden hâlâ 1. soruda kalınırdı; asıl aranan HİÇ dokunulmamış soru.
+// (hiç TAZE kayıt yok — ör. ilerleme yalnız SINAVLARDAN geldiyse, sınav hiç konum kaydetmez, ya da
+// tek bir ESKİ kayıt var ama o günden beri hep başka yoldan ilerlenmiş) baştan değil, hiç görülmemiş
+// (unseen) ilk soruya açılır. İKİ önemli ayrıntı:
+//   1) "öğrenilmemiş" (learned olmayan) yeterli değil — gerçek veride kod sırasındaki ilk soru genelde
+//      zaten bir kez denenmiş (gelişiyor/yanlış) olur, o yüzden hâlâ 1. soruda kalınırdı; asıl aranan
+//      HİÇ dokunulmamış soru.
+//   2) BAYAT bir kayıt (haftalarca önce, bir kerelik tıklanmış, o günden beri hiç güncellenmemiş) var
+//      diye "konum bulundu" sayılmaz — yoksa applyStudyFilters() kendi (bayatlığı bilmeyen) iç araması
+//      sessizce o eski soruya döner ve hiç görülmemişe hiç geçilmez. O yüzden hem bayat kayıtlar
+//      enYakinZamanliKonum'da elenir, HEM DE burada sonuç kendi TAZE kararımıza göre KESİN olarak
+//      (applyStudyFilters'ın kendi bulduğuna bakılmaksızın) üzerine yazılır.
+const KONUM_BAYATLIK_ESIGI = 7 * 24 * 3600 * 1000; // bir haftadan eski kayıt artık "kaldığın yer" sayılmaz
 function openClassStudy(clsName) {
   const en = enYakinZamanliKonum(clsName);
   aramaVeTuruSifirla();
@@ -624,25 +632,29 @@ function openClassStudy(clsName) {
   if (en && en.kod) {
     const i = studyFiltered.findIndex(q => q.code === en.kod);
     if (i >= 0) selectStudyQuestion(i);
-  } else if (!filtreKonumOku()[filtreAnahtari()]) {
+  } else if (!(en && en.s)) {
+    // Taze hiçbir konum yok: applyStudyFilters'ın kendi içinde bulmuş olabileceği bayat kaydı
+    // görmezden gel, hiç görülmemiş ilk soruya KESİN olarak geç.
     const ilkGorulmemis = studyFiltered.findIndex(q => getLeitnerBox(q.code) === 'unseen');
-    if (ilkGorulmemis > 0) selectStudyQuestion(ilkGorulmemis);
+    if (ilkGorulmemis >= 0) selectStudyQuestion(ilkGorulmemis);
   }
   switchView('study');
 }
 function enYakinZamanliKonum(clsName) {
   const grup = konuGruplari().find(([g]) => g === clsName);
   if (!grup) return null; // zaten dar bir süzgeç (konu:... gibi): dokunma
-  // 1) Hangi süzgeçte olursa olsun (Tekrar, Hatalarım, puan süzgeçli…) en son çalışılan soru bu gruba aitse.
+  const taze = ts => (Date.now() - (ts || 0)) <= KONUM_BAYATLIK_ESIGI;
+  // 1) Hangi süzgeçte olursa olsun (Tekrar, Hatalarım, puan süzgeçli…) en son çalışılan soru bu gruba
+  //    aitse VE bu kayıt bayat değilse.
   const son = sonKonumOku();
   const sonSoru = son && DB.find(q => q.code === son.code);
-  if (sonSoru && questionBelongsToClass(sonSoru, clsName)) return { kod: son.code };
-  // 2) Grubun kendisinin ya da alt konularının süzgeçsiz (Her durum/puan/tür) en son kaydı.
+  if (sonSoru && questionBelongsToClass(sonSoru, clsName) && taze(son.ts)) return { kod: son.code };
+  // 2) Grubun kendisinin ya da alt konularının süzgeçsiz (Her durum/puan/tür) en son TAZE kaydı.
   const adaylar = new Set([clsName, ...grup[2].map(k => k[1])]);
   let en = null;
   for (const [anahtar, v] of Object.entries(filtreKonumOku())) {
     const p = anahtar.split('|');
-    if (adaylar.has(p[0]) && p[1] === 'ALL' && p[2] === 'ALL' && p[3] === 'ALL' && (!en || v.ts > en.ts)) en = { s: p[0], ts: v.ts };
+    if (adaylar.has(p[0]) && p[1] === 'ALL' && p[2] === 'ALL' && p[3] === 'ALL' && taze(v.ts) && (!en || v.ts > en.ts)) en = { s: p[0], ts: v.ts };
   }
   return en;
 }
