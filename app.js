@@ -300,6 +300,7 @@ function switchView(viewName, highlightTabName = null, secenek = {}) {
   if (viewName === 'stats') renderStatsView();
   if (viewName === 'cheatsheet') {
     updateFormulaCalc();
+    renderSayilar();
     renderSignFlashcards();
   }
   if (typeof secenek.y === 'number') {
@@ -885,10 +886,10 @@ function buildStudyAnswerAreaHtml(q) {
       const ok = evaluateNumberQuestion(q, studyNumberValues);
       feedbackHtml = ok
         ? `<div style="margin-top:12px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border:1px solid var(--green);color:var(--green-ink);font-weight:700;">
-             ✅ Doğru Cevap! (${esc(q.correct_answer_text)})
+             ✅ Doğru Cevap! (${esc(sayiCevabi(q))})
            </div>`
         : `<div style="margin-top:12px;padding:10px 14px;border-radius:9px;background:var(--red-soft);border:1px solid var(--red);color:var(--red-ink);font-weight:700;">
-             ❌ Yanlış! Doğru Cevap: <b>${esc(q.correct_answer_text)}</b>
+             ❌ Yanlış! Doğru cevap: <b>${esc(sayiCevabi(q))}</b>
            </div>`;
     }
 
@@ -924,6 +925,7 @@ function buildStudyAnswerAreaHtml(q) {
         ` : ''}
         ${feedbackHtml}
       </div>
+      ${studyRevealed ? sayiAilesiHtml(q) : ''}
     `;
   }
 
@@ -1110,7 +1112,7 @@ function studySonucHtml(q) {
     return `<div id="study-sonuc" class="sonuc-kutu sonuc-dogru" role="status">✅ Doğru!<small>${s.sayi ? 'Cevabın doğru.' : (s.toplamDogru > 1 ? `${s.toplamDogru} doğru şıkkın hepsini buldun.` : 'Doğru şıkkı buldun.')}</small>${tekrarNotuHtml(s.tekrar)}</div>`;
   }
   let neden = '';
-  if (s.sayi) neden = `Doğru cevap: ${esc(q.correct_answer_text)}`;
+  if (s.sayi) neden = `Doğru cevap: ${esc(sayiCevabi(q))}`;
   else {
     const parca = [];
     if (s.eksik) parca.push(`${s.eksik} doğru şıkkı kaçırdın`);
@@ -1363,6 +1365,9 @@ function recordQuestionAttempt(code, isCorrect, secenek = {}) {
 }
 
 // ── Shared Evaluation Helpers (Supports Single & Multi-Input Numbers!) ───
+// "Cevap: 3 dakika" → "3 dakika" (önünde zaten "Doğru cevap:" yazıyor)
+const sayiCevabi = q => String(q.correct_answer_text || '').replace(/^\s*Cevap:\s*/i, '');
+
 function parseAllNumbers(str) {
   if (!str) return [];
   const norm = String(str).replace(/,/g, '.');
@@ -2388,6 +2393,149 @@ function updateFormulaCalc() {
     <span>⚠️ Tehlike Freni: <b style="color:var(--red-ink);">${gefahr.toFixed(1).replace('.0','')} m</b></span>
     <span>🏁 Toplam Duruş: <b style="color:var(--green-ink);">${anhalte.toFixed(1).replace('.0','')} m</b></span>
   `;
+}
+
+// ── Sayılar bölümü (v39) ── sayı sorularını konu ailesi hâlinde öğretir (veri: window.SAYI_GRUPLARI,
+// kaynağı dogrulama/araclar/sayi_gruplari.py; her değer sorunun doğru cevabıyla denetlenir).
+const SAYI_SINIF_KEY = 'FAHRSCHULE_SAYI_SINIF_V1';
+const SAYI_SINIFLARI = [['Klasse B', '🚗 B'], ['Klasse C', '🚛 C'], ['Klasse CE', '🚚 CE'], ['Kod 95', '🎓 Kod 95'], ['ALL', 'Tümü']];
+let sayiSinif = (() => { try { return localStorage.getItem(SAYI_SINIF_KEY) || 'Klasse B'; } catch (_) { return 'Klasse B'; } })();
+if (!SAYI_SINIFLARI.some(([id]) => id === sayiSinif)) sayiSinif = 'Klasse B';
+let sayiGizli = false;
+let sayiTest = null; // { kuyruk, simdi, secenekler, secilen, dogru, yanlislar:Map, toplam, baslik }
+// B, C ve CE sınavlarında temel (Grundstoff) soruları da çıkar
+function sayiSinifaUyar(q, sinif) {
+  if (!q || isEskiKod95(q)) return false;
+  if (sinif === 'ALL') return true;
+  return q.classes.includes(sinif) || (sinif !== 'Kod 95' && q.classes.includes('Grundstoff'));
+}
+function sayiGruplari(sinif = sayiSinif) {
+  return (Array.isArray(window.SAYI_GRUPLARI) ? window.SAYI_GRUPLARI : []).map(g => ({
+    ...g, ipucu: (sinif === 'Klasse B' && g.ipucuB) || g.ipucu, satir: g.satir.map(r => ({ ...r, k: r.k.filter(c => sayiSinifaUyar(DB.find(q => q.code === c), sinif)) })).filter(r => r.k.length)
+  })).filter(g => g.satir.length);
+}
+const sayiKodlari = gruplar => gruplar.flatMap(g => g.satir.flatMap(r => r.k));
+function sayiBolumuAc(sinif) {
+  if (sinif) sayiSinifSec(sinif);
+  switchView('cheatsheet');
+  setTimeout(() => document.getElementById('sayi-karti')?.scrollIntoView({ block: 'start' }), 60);
+}
+function sayiSinifSec(sinif) {
+  sayiSinif = sinif; sayiTest = null;
+  try { localStorage.setItem(SAYI_SINIF_KEY, sinif); } catch (_) {}
+  renderSayilar();
+}
+function sayiGizleDegistir() { sayiGizli = !sayiGizli; renderSayilar(); }
+function sayiSorulariniCoz(grupId) {
+  const g = sayiGruplari().filter(x => !grupId || x.id === grupId);
+  if (g.length) ozelListeAc(grupId ? g[0].ad : 'Sayı soruları', sayiKodlari(g));
+}
+function sayiSatirHtml(r, secili = false) {
+  return `<li class="sayi-satir${secili ? ' secili' : ''}"><span>${esc(r.t)}${r.n ? `<small>${esc(r.n)}</small>` : ''}</span>`
+    + (sayiGizli && !secili ? `<button type="button" class="sayi-deger gizli" aria-label="Sayıyı göster" data-v="${esc(r.v)}" onclick="this.textContent=this.dataset.v;this.classList.remove('gizli')">?</button>`
+      : `<b class="sayi-deger">${esc(r.v)}</b>`) + '</li>';
+}
+function renderSayilar() {
+  const kap = document.getElementById('sayi-icerik');
+  if (!kap) return;
+  if (sayiTest) { kap.innerHTML = sayiTestHtml(); return; }
+  const gruplar = sayiGruplari();
+  const n = sayiKodlari(gruplar).length;
+  kap.innerHTML = `
+    <div class="sign-gruplar" role="group" aria-label="Sınıf">${SAYI_SINIFLARI.map(([id, ad]) =>
+      `<button type="button" class="hedef-btn${id === sayiSinif ? ' secili' : ''}" aria-pressed="${id === sayiSinif}" onclick="sayiSinifSec('${id}')">${ad}</button>`).join('')}</div>
+    <div class="sayi-dugmeler">
+      <button class="btn btn-primary" type="button" onclick="sayiTestBaslat()">⚡ Hızlı alıştırma</button>
+      <button class="btn btn-outline" type="button" aria-pressed="${sayiGizli}" onclick="sayiGizleDegistir()">${sayiGizli ? '👁️ Sayıları göster' : '🙈 Sayıları gizle, kendini dene'}</button>
+      <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz()">✍️ Sınavdaki gibi çöz (${n} soru)</button>
+    </div>
+    <div class="sayi-gruplar">${gruplar.map(g => `
+      <section class="sayi-grup">
+        <h3>${esc(g.ad)}</h3>
+        <p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>
+        <ul>${g.satir.map(r => sayiSatirHtml(r)).join('')}</ul>
+        <div class="sayi-dugmeler">
+          ${g.id !== 'resim' ? `<button class="btn btn-outline" type="button" onclick="sayiTestBaslat('${g.id}')">⚡ Alıştır</button>` : ''}
+          <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz('${g.id}')">✍️ Sorularını çöz (${sayiKodlari([g]).length})</button>
+        </div>
+      </section>`).join('')}</div>`;
+}
+
+// Hızlı alıştırma: kısa durum + 4 sayı. Yanlış bilinen, 3 soru sonra yeniden gelir; hepsi bir kez bilinince biter.
+// İstatistiklere yazılmaz (gerçek soru değil, ezber turu).
+const sayiBirim = v => v.replace(/[\d.,–−]+/g, '').trim();
+function sayiSecenekleri(r, g, gruplar) {
+  const birim = sayiBirim(r.v), sayi = parseFloat(r.v.replace(',', '.'));
+  const ayni = L => [...new Set(L.map(x => x.v))].filter(v => v !== r.v && sayiBirim(v) === birim);
+  const secilen = sampleRandom(ayni(g.satir), 3);
+  const diger = sampleRandom(ayni(gruplar.flatMap(x => x.id === 'resim' ? [] : x.satir)).filter(v => !secilen.includes(v)), 3);
+  while (secilen.length < 3 && diger.length) secilen.push(diger.pop());
+  if (/–/.test(r.v)) sampleRandom(['0–20', '0–22', '6–22', '7–20', '8–18'], 5).forEach(v => { if (secilen.length < 3 && v !== r.v && !secilen.includes(v)) secilen.push(v); });
+  for (const c of [2, 0.5, 1.5, 3, 4]) { // aynı birimden yeterli sayı yoksa yakın değer türet
+    if (secilen.length >= 3) break;
+    const x = sayi * c, v = `${String(Number.isInteger(sayi) ? Math.max(1, Math.round(x)) : +x.toFixed(2)).replace('.', ',')} ${birim}`.trim();
+    if (v !== r.v && !secilen.includes(v)) secilen.push(v);
+  }
+  return sampleRandom([r.v, ...secilen], 4);
+}
+function sayiTestBaslat(grupId) {
+  const gruplar = sayiGruplari(), kaynak = gruplar.filter(g => g.id !== 'resim' && (!grupId || g.id === grupId));
+  const kuyruk = sampleRandom(kaynak.flatMap(g => g.satir.map(r => ({ r, g }))), 999);
+  if (!kuyruk.length) return;
+  sayiTest = { kuyruk, simdi: null, secenekler: [], secilen: null, dogru: 0, yanlislar: new Map(), toplam: kuyruk.length, baslik: grupId ? kaynak[0].ad : 'Bütün sayılar', grupId, gruplar };
+  sayiTestIleri();
+}
+function sayiTestIleri() {
+  const t = sayiTest;
+  t.simdi = t.kuyruk.shift() || null; t.secilen = null;
+  if (t.simdi) t.secenekler = sayiSecenekleri(t.simdi.r, t.simdi.g, t.gruplar);
+  renderSayilar();
+}
+function sayiTestSec(i) {
+  const t = sayiTest;
+  if (!t || !t.simdi || t.secilen !== null) return;
+  t.secilen = i;
+  if (t.secenekler[i] === t.simdi.r.v) t.dogru++;
+  else { t.yanlislar.set(t.simdi.r.t, t.simdi); t.kuyruk.splice(Math.min(3, t.kuyruk.length), 0, t.simdi); }
+  renderSayilar();
+}
+function sayiTestBitir() { sayiTest = null; renderSayilar(); }
+function sayiTestYanlislar() {
+  const kodlar = [...sayiTest.yanlislar.values()].flatMap(x => x.r.k);
+  sayiTest = null; ozelListeAc('Zorlandığım sayılar', kodlar);
+}
+function sayiTestHtml() {
+  const t = sayiTest;
+  const ust = `<div class="sayi-test-ust"><strong>⚡ ${esc(t.baslik)}</strong><span>${t.dogru} / ${t.toplam} bilindi</span><button class="btn btn-outline" type="button" onclick="sayiTestBitir()">Kapat</button></div>
+    <div class="progress-track"><div class="progress-fill" style="width:${Math.round(t.dogru / t.toplam * 100)}%"></div></div>`;
+  if (!t.simdi) {
+    const y = [...t.yanlislar.values()];
+    return `${ust}<div class="sayi-test"><h3>${y.length ? '👏 Tur bitti' : '🎉 Hepsini ilk seferde bildin!'}</h3>
+      ${y.length ? `<p>Şunlarda takıldın, bir daha bak:</p><ul>${y.map(x => `<li class="sayi-satir"><span>${esc(x.r.t)}${x.r.n ? `<small>${esc(x.r.n)}</small>` : ''}</span><b class="sayi-deger">${esc(x.r.v)}</b></li>`).join('')}</ul>` : ''}
+      <div class="sayi-dugmeler">
+        ${y.length ? '<button class="btn btn-primary" type="button" onclick="sayiTestYanlislar()">✍️ Bunları sınavdaki gibi çöz</button>' : ''}
+        <button class="btn btn-outline" type="button" onclick="sayiTestBaslat(${t.grupId ? `'${t.grupId}'` : ''})">🔄 Baştan</button>
+      </div></div>`;
+  }
+  const { r, g } = t.simdi, cevaplandi = t.secilen !== null, bildi = cevaplandi && t.secenekler[t.secilen] === r.v;
+  return `${ust}<div class="sayi-test"><small>${esc(g.ad)}</small><h3>${esc(r.t)}</h3>
+    <div class="sayi-secenekler">${t.secenekler.map((v, i) => `<button type="button" class="sayi-secenek${cevaplandi ? (v === r.v ? ' dogru' : i === t.secilen ? ' yanlis' : '') : ''}" ${cevaplandi ? 'disabled' : ''} onclick="sayiTestSec(${i})">${esc(v)}</button>`).join('')}</div>
+    ${cevaplandi ? `<p role="status" class="sayi-sonuc">${bildi ? '✅ Doğru!' : `❌ Doğrusu <b>${esc(r.v)}</b>. Birazdan yeniden soracağım.`}${r.n ? ` <span>${esc(r.n)}</span>` : ''}</p>
+      ${bildi ? '' : `<p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>`}
+      <button class="btn btn-primary" type="button" onclick="sayiTestIleri()">${t.kuyruk.length ? 'Sıradaki →' : 'Sonucu gör →'}</button>` : ''}</div>`;
+}
+// Çalış ekranı: sayı sorusu kontrol edilince aynı ailenin sayıları yan yana gösterilir (karışmasın)
+function sayiAilesiHtml(q) {
+  const g = (window.SAYI_GRUPLARI || []).find(x => x.id !== 'resim' && x.satir.some(r => r.k.includes(q.code)));
+  if (!g) return '';
+  const sinif = isKod95Question(q) ? 'Kod 95' : (q.classes.includes('Grundstoff') || q.classes.includes('Klasse B')) ? 'Klasse B' : q.classes[0];
+  const grup = sayiGruplari(sinif).find(x => x.id === g.id);
+  if (!grup) return '';
+  const eski = sayiGizli; sayiGizli = false;
+  const satirlar = grup.satir.map(r => sayiSatirHtml(r, r.k.includes(q.code))).join('');
+  sayiGizli = eski;
+  return `<section class="sayi-grup sayi-aile"><h3>🔢 Karıştırma: ${esc(g.ad)}</h3><p class="sayi-ipucu">💡 ${esc(grup.ipucu)}</p><ul>${satirlar}</ul>
+    <div class="sayi-dugmeler"><button class="btn btn-outline" type="button" onclick="sayiBolumuAc('${sinif}')">🔢 Sayılar bölümünü aç</button></div></section>`;
 }
 
 // ── Görsel kartlar (v37) ── soru bankasından üretilir: sabit liste ve sayı sınırı yok.

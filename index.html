@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=38" />
+  <link rel="stylesheet" href="styles.css?v=39" />
   <script>try{var t=localStorage.getItem("FAHRSCHULE_TEMA");if(t==="acik"||t==="koyu")document.documentElement.dataset.tema=t;}catch(e){}</script>
 </head>
 <body>
@@ -121,6 +121,7 @@
           <p class="class-konum" data-sinif="Klasse B"></p>
           <div class="class-card-actions">
             <button class="btn btn-outline" onclick="openClassStudy('Klasse B')">Çalış</button>
+            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse B')">🔢 Sayılar</button>
             <button class="btn btn-primary" onclick="quickStartExam('B')">Sınav</button>
           </div>
         </div>
@@ -134,6 +135,7 @@
           <p class="class-konum" data-sinif="Klasse C"></p>
           <div class="class-card-actions">
             <button class="btn btn-outline" onclick="openClassStudy('Klasse C')">Çalış</button>
+            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse C')">🔢 Sayılar</button>
             <button class="btn btn-primary" onclick="quickStartExam('C')">Sınav</button>
           </div>
         </div>
@@ -147,6 +149,7 @@
           <p class="class-konum" data-sinif="Klasse CE"></p>
           <div class="class-card-actions">
             <button class="btn btn-outline" onclick="openClassStudy('Klasse CE')">Çalış</button>
+            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse CE')">🔢 Sayılar</button>
             <button class="btn btn-primary" onclick="quickStartExam('CE')">Sınav</button>
           </div>
         </div>
@@ -160,6 +163,7 @@
           <p class="class-konum" data-sinif="Kod 95"></p>
           <div class="class-card-actions">
             <button class="btn btn-outline" onclick="openClassStudy('Kod 95')">Çalış</button>
+            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Kod 95')">🔢 Sayılar</button>
             <button class="btn btn-primary" onclick="quickStartExam('KOD95')">Sınav</button>
           </div>
         </div>
@@ -354,42 +358,48 @@
          VIEW 4: CHEATSHEET (FORMÜLLER, KAMYON/TIR KURALLARI & SÖZLÜK)
     ════════════════════════════════════════════════════════════ -->
     <section id="view-cheatsheet" class="view-section">
+      <div class="card" id="sayi-karti" style="margin-bottom:16px;">
+        <h2 style="font-size:21px;font-weight:800;">🔢 Sayılar: cevabı yazılan sorular</h2>
+        <p style="font-size:13px;color:var(--muted);margin-top:4px;">Çoğu formülle değil, ezberle bulunur. Tek tek ezberleme: her konunun bir ana cümlesi var, önce onu öğren.</p>
+        <div id="sayi-icerik"></div>
+      </div>
+
       <div class="card" style="margin-bottom:16px;">
-        <h2 style="font-size:21px;font-weight:800;">📐 Sınavda Çıkan Sayısal Formüller & İnteraktif Hesaplayıcı</h2>
+        <h2 style="font-size:21px;font-weight:800;">📐 Mesafe Formülleri & Hesaplayıcı</h2>
         <p style="font-size:13px;color:var(--muted);margin-top:4px;">
-          Sayısal girişli (62 adet) sorunun tamamı bu 4 temel formül üzerinden sorulur:
+          Yalnız hız, fren ve duruş mesafesi soruları bu formüllerle çözülür. Diğer sayılar yukarıdaki Sayılar bölümünde.
         </p>
 
         <div class="formula-grid">
           <div class="formula-card">
             <strong style="color:var(--accent-ink);">1. Reaksiyon Mesafesi (Reaktionsweg)</strong>
             <div class="formula-eq">(Hız ÷ 10) × 3 = metre</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/s hızda ➔ (50÷10)×3 = <b>15 metre</b> (1 saniyede alınan yol).</p>
+            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ (50÷10)×3 = <b>15 metre</b> (1 saniyede alınan yol).</p>
           </div>
 
           <div class="formula-card">
             <strong style="color:var(--gold-ink);">2. Normal Fren Mesafesi (Bremsweg)</strong>
             <div class="formula-eq">(Hız ÷ 10) × (Hız ÷ 10) = metre</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/s hızda ➔ 5 × 5 = <b>25 metre</b>. (Hız 2 katına çıkarsa fren mesafesi 4 katına çıkar!)</p>
+            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 5 × 5 = <b>25 metre</b>. (Hız 2 katına çıkarsa fren mesafesi 4 katına çıkar!)</p>
           </div>
 
           <div class="formula-card">
             <strong style="color:var(--red-ink);">3. Tehlike Freni (Gefahrbremsung)</strong>
             <div class="formula-eq">Normal Fren Mesafesi ÷ 2</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/s hızda ➔ 25 ÷ 2 = <b>12,5 metre</b>.</p>
+            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 25 ÷ 2 = <b>12,5 metre</b>.</p>
           </div>
 
           <div class="formula-card">
             <strong style="color:var(--green-ink);">4. Duruş Mesafesi (Anhalteweg)</strong>
             <div class="formula-eq">Reaksiyon Mesafesi + Fren Mesafesi</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/s hızda ➔ 15 + 25 = <b>40 metre</b>.</p>
+            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 15 + 25 = <b>40 metre</b>.</p>
           </div>
         </div>
 
         <!-- Canlı Hesaplayıcı -->
         <div style="margin-top:16px;background:var(--bg);border:1px solid var(--border-light);border-radius:12px;padding:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <label style="font-weight:800;font-size:14px;">⚡ Canlı Hız Testi (km/s):</label>
+            <label style="font-weight:800;font-size:14px;">⚡ Canlı Hız Testi (km/sa):</label>
             <input id="calc-speed-inp" type="number" value="50" min="10" max="200" step="10" class="input-control" style="width:100px;font-size:18px;font-weight:800;text-align:center;" oninput="updateFormulaCalc()" />
           </div>
           <div id="calc-speed-results" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;"></div>
@@ -411,23 +421,23 @@
           <tbody>
             <tr>
               <td><b>Yerleşim Yeri Dışı (Landstraße) Maks. Hız</b></td>
-              <td><b>80 km/s</b></td>
-              <td><b>60 km/s</b></td>
+              <td><b>80 km/sa</b></td>
+              <td><b>60 km/sa</b></td>
             </tr>
             <tr>
               <td><b>Otoyol (Autobahn) Maks. Hız</b></td>
-              <td><b>80 km/s</b></td>
-              <td><b>80 km/s</b></td>
+              <td><b>80 km/sa</b></td>
+              <td><b>80 km/sa</b></td>
             </tr>
             <tr>
               <td><b>Otoyolda Minimum Takip Mesafesi</b></td>
-              <td>50 km/s hızın üzerinde en az <b>50 metre</b></td>
-              <td>50 km/s hızın üzerinde en az <b>50 metre</b></td>
+              <td>50 km/sa hızın üzerinde en az <b>50 metre</b></td>
+              <td>50 km/sa hızın üzerinde en az <b>50 metre</b></td>
             </tr>
             <tr>
               <td><b>Görüş Mesafesi &lt; 50m (Sis/Kar/Yağmur)</b></td>
-              <td>Maks. <b>50 km/s</b> + Sollama YASAK</td>
-              <td>Maks. <b>50 km/s</b> + Sollama YASAK</td>
+              <td>Maks. <b>50 km/sa</b></td>
+              <td>Maks. <b>50 km/sa</b> + Sollama YASAK</td>
             </tr>
             <tr>
               <td><b>Pazar & Resmi Tatil Sürüş Yasağı (Sonntagsfahrverbot)</b></td>
@@ -552,6 +562,6 @@
   </div>
 
   <!-- kilit.js: şifreli soruları çözer, sonra app.js'i yükler (yerel kaynak klasöründe düz dosyaları yükler). -->
-  <script src="kilit.js?v=38"></script>
+  <script src="kilit.js?v=39"></script>
 </body>
 </html>

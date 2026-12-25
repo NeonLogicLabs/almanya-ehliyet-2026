@@ -1010,14 +1010,15 @@ html, body {
 }
 
 .number-input-line {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-bottom: 12px;
 }
 
 .num-field {
-  flex: 1;
+  flex: 1 1 110px;
+  min-width: 0; width: 110px; box-sizing: border-box; /* kutu çerçeveden taşmasın */
   background: var(--bg);
   border: 2px solid var(--border-light);
   color: var(--text);
@@ -1956,3 +1957,29 @@ html.sinav-acik, html.sinav-acik body { overscroll-behavior-y: contain; }
 .fc-siklar span { display: grid; gap: 4px; justify-items: center; color: #fff; font-size: 12px; min-width: 0; }
 .fc-siklar img { max-height: 100px; max-width: 100%; object-fit: contain; }
 @media (max-width: 600px) { .sign-gruplar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; } .sign-gruplar .hedef-btn { flex: none; } }
+
+/* v39: Sayılar bölümü */
+#sayi-karti { scroll-margin-top: calc(var(--ust-cubuk, 80px) + 8px); }
+.sayi-dugmeler { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sayi-gruplar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; margin-top: 16px; align-items: start; }
+.sayi-grup { background: var(--panel); border: 1px solid var(--border-light); border-radius: 16px; padding: 16px; }
+.sayi-grup h3 { font-size: 16.5px; font-weight: 800; margin: 0 0 6px; }
+.sayi-ipucu { font-size: 14px; line-height: 1.5; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--text); }
+.sayi-grup ul, .sayi-test ul { list-style: none; margin: 0; padding: 0; }
+.sayi-satir { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 4px; border-top: 1px solid var(--border-light); font-size: 14px; line-height: 1.4; }
+.sayi-satir small { display: block; font-size: 12.5px; color: var(--muted); }
+.sayi-satir.secili { background: color-mix(in srgb, var(--green) 16%, transparent); border-radius: 8px; padding-inline: 8px; font-weight: 700; }
+.sayi-deger { flex: none; min-width: 74px; min-height: 36px; display: inline-grid; place-items: center; padding: 4px 10px; border-radius: 10px; font-family: var(--f-veri); font-size: 16px; font-weight: 700;
+  background: var(--card); border: 1px solid var(--border-light); color: var(--text); white-space: nowrap; }
+.sayi-deger.gizli { cursor: pointer; border-style: dashed; color: var(--muted); }
+.sayi-aile { margin-top: 14px; max-width: 640px; }
+.sayi-test-ust { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; } .sayi-test-ust span { margin-left: auto; font-size: 13.5px; color: var(--muted); }
+.sayi-test { max-width: 560px; margin: 18px auto 4px; } .sayi-test > small { color: var(--muted); font-size: 13px; }
+.sayi-test > h3 { font-size: 20px; line-height: 1.35; margin: 6px 0 16px; }
+.sayi-secenekler { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sayi-secenek { min-height: 64px; border-radius: 14px; border: 1px solid var(--border-light); background: var(--card); color: var(--text); font-family: var(--f-veri); font-size: 21px; font-weight: 700; cursor: pointer; }
+.sayi-secenek:focus-visible, .sayi-deger.gizli:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sayi-secenek.dogru { background: color-mix(in srgb, var(--green) 26%, transparent); border-color: var(--green); }
+.sayi-secenek.yanlis { background: color-mix(in srgb, var(--red) 24%, transparent); border-color: var(--red); }
+.sayi-sonuc { font-size: 16px; margin: 14px 0 10px; } .sayi-sonuc span { color: var(--muted); font-size: 14px; }
+.class-card-actions { display: grid; grid-template-columns: 1fr 1fr; } .class-card-actions .sinif-sayi { order: 3; grid-column: 1 / -1; }
