@@ -2393,13 +2393,13 @@ function updateFormulaCalc() {
 // ── Görsel kartlar (v37) ── soru bankasından üretilir: sabit liste ve sayı sınırı yok.
 // (Eskiden 120'de kesilmiş SIGN_FLASHCARDS listesi vardı ve ekranda yalnız ilk 60'ı çiziliyordu.)
 const KART_GRUPLARI = [
-  ['tehlike', '⚠️ Tehlike levhaları', q => /^[12]\.4\.40-/.test(q.code)],
-  ['yasak', '⛔ Yasak ve mecburiyet', q => /^[12]\.4\.41-/.test(q.code)],
-  ['bilgi', 'ℹ️ Bilgi levhaları', q => /^[12]\.4\.4[23]-/.test(q.code) || ['1.2.19-109', '1.2.19-113'].includes(q.code)],
-  ['isik', '🚦 Işıklar ve polis', q => /^[12]\.2\.3[67]-/.test(q.code)],
+  ['tehlike', '⚠️ Tehlike levhaları', q => /^[12]\.4\.40-/.test(q.code) || ['1.4.41-164', '1.2.19-113'].includes(q.code)],
+  ['yasak', '⛔ Yasak ve mecburiyet', q => (/^[12]\.4\.41-/.test(q.code) && q.code !== '1.4.41-164') || ['1.2.19-109', '2.5.01-012'].includes(q.code)],
+  ['bilgi', 'ℹ️ Bilgi levhaları', q => /^[12]\.4\.4[23]-/.test(q.code)],
+  ['isik', '🚦 Işıklar ve polis', q => /^[12]\.2\.3[67]-/.test(q.code) || q.code === '1.2.19-110'],
   ['oncelik', '🔀 Geçiş önceliği', q => /^1\.3\.01-/.test(q.code)],
-  ['sembol', '🚛 Gösterge ve semboller', q => ['1.2.34-010', '2.2.22-201', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
-    || (isKod95Question(q) && /Symbol|Schild|Handzeichen/i.test(q.question_de || ''))]
+  ['sembol', '🚛 Gösterge, etiket, sembol', q => ['1.2.34-010', '2.2.22-201', '2.6.05-226', '2.6.05-227', '2.6.05-228', '2.7.05-001', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
+    || (isKod95Question(q) && /Symbol|Schild|Handzeichen|Etikett|Zurrgurt/i.test(q.question_de || ''))]
 ];
 let kartGrubu = 'ALL';
 let kartBellek = null;
