@@ -606,28 +606,39 @@ function speakCurrentQuestion() {
 function refreshDashboard() { renderDashUst(); }
 
 // Bir grubu (Grundstoff ya da bir sınıf) tıklayınca kaldığın yer o GRUBUN kendi filtre
-// anahtarında aranırdı; ama çoğu zaman kullanıcı grubun alt konularından birinde (ör. "Trafik
-// kuralları") çalışır. O yüzden önce grubun alt konularının en son çalışılanını bulup oraya açılır;
-// yoksa (hiç alt konuda da çalışılmamışsa) grubun kendisinden, baştan açılır.
+// anahtarında aranırdı; ama kullanıcı çoğu zaman grubun alt konularından birinde (ör. "Trafik
+// kuralları") ya da dar bir listede (Tekrar/Hatalarım/puan süzgeçli) çalışır. O yüzden önce HERHANGİ
+// bir süzgeçte (dar listeler dahil) en son çalışılan soru bu gruba aitse doğrudan ona gidilir; o
+// yoksa grubun kendisinin ya da alt konularının (süzgeçsiz) en son kaydı kullanılır; o da yoksa
+// grubun kendisinden, baştan açılır.
 function openClassStudy(clsName) {
-  const hedef = enYakinZamanliAltKonum(clsName) || clsName;
+  const en = enYakinZamanliKonum(clsName);
   aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = hedef;
+  document.getElementById('study-class-filter').value = (en && en.s) || clsName;
   document.getElementById('study-status-filter').value = 'ALL';
   document.getElementById('study-points-filter').value = 'ALL';
   applyStudyFilters();
+  if (en && en.kod) {
+    const i = studyFiltered.findIndex(q => q.code === en.kod);
+    if (i >= 0) selectStudyQuestion(i);
+  }
   switchView('study');
 }
-function enYakinZamanliAltKonum(clsName) {
+function enYakinZamanliKonum(clsName) {
   const grup = konuGruplari().find(([g]) => g === clsName);
   if (!grup) return null; // zaten dar bir süzgeç (konu:... gibi): dokunma
+  // 1) Hangi süzgeçte olursa olsun (Tekrar, Hatalarım, puan süzgeçli…) en son çalışılan soru bu gruba aitse.
+  const son = sonKonumOku();
+  const sonSoru = son && DB.find(q => q.code === son.code);
+  if (sonSoru && questionBelongsToClass(sonSoru, clsName)) return { kod: son.code };
+  // 2) Grubun kendisinin ya da alt konularının süzgeçsiz (Her durum/puan/tür) en son kaydı.
   const adaylar = new Set([clsName, ...grup[2].map(k => k[1])]);
   let en = null;
   for (const [anahtar, v] of Object.entries(filtreKonumOku())) {
     const p = anahtar.split('|');
     if (adaylar.has(p[0]) && p[1] === 'ALL' && p[2] === 'ALL' && p[3] === 'ALL' && (!en || v.ts > en.ts)) en = { s: p[0], ts: v.ts };
   }
-  return en && en.s;
+  return en;
 }
 
 // Ana ekran kısayolları önceki aramayı ve soru türünü sıfırlar (yoksa liste eksik/boş görünür)
