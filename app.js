@@ -605,13 +605,29 @@ function speakCurrentQuestion() {
 // ── Dashboard Logic ──────────────────────────────────────────────────────
 function refreshDashboard() { renderDashUst(); }
 
+// Bir grubu (Grundstoff ya da bir sınıf) tıklayınca kaldığın yer o GRUBUN kendi filtre
+// anahtarında aranırdı; ama çoğu zaman kullanıcı grubun alt konularından birinde (ör. "Trafik
+// kuralları") çalışır. O yüzden önce grubun alt konularının en son çalışılanını bulup oraya açılır;
+// yoksa (hiç alt konuda da çalışılmamışsa) grubun kendisinden, baştan açılır.
 function openClassStudy(clsName) {
+  const hedef = enYakinZamanliAltKonum(clsName) || clsName;
   aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = clsName;
+  document.getElementById('study-class-filter').value = hedef;
   document.getElementById('study-status-filter').value = 'ALL';
   document.getElementById('study-points-filter').value = 'ALL';
   applyStudyFilters();
   switchView('study');
+}
+function enYakinZamanliAltKonum(clsName) {
+  const grup = konuGruplari().find(([g]) => g === clsName);
+  if (!grup) return null; // zaten dar bir süzgeç (konu:... gibi): dokunma
+  const adaylar = new Set([clsName, ...grup[2].map(k => k[1])]);
+  let en = null;
+  for (const [anahtar, v] of Object.entries(filtreKonumOku())) {
+    const p = anahtar.split('|');
+    if (adaylar.has(p[0]) && p[1] === 'ALL' && p[2] === 'ALL' && p[3] === 'ALL' && (!en || v.ts > en.ts)) en = { s: p[0], ts: v.ts };
+  }
+  return en && en.s;
 }
 
 // Ana ekran kısayolları önceki aramayı ve soru türünü sıfırlar (yoksa liste eksik/boş görünür)
