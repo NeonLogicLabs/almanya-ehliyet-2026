@@ -611,7 +611,9 @@ function refreshDashboard() { renderDashUst(); }
 // bir süzgeçte (dar listeler dahil) en son çalışılan soru bu gruba aitse doğrudan ona gidilir; o
 // yoksa grubun kendisinin ya da alt konularının (süzgeçsiz) en son kaydı kullanılır; o da yoksa
 // (hiç kayıt yok — ör. ilerleme yalnız SINAVLARDAN geldiyse, sınav hiç konum kaydetmez) baştan
-// değil, zaten öğrenilmiş soruları atlayıp ilk eksik soruya açılır.
+// değil, hiç görülmemiş (unseen) ilk soruya açılır. Not: "öğrenilmemiş" (learned olmayan) yeterli
+// değil — gerçek veride kod sırasındaki ilk soru genelde zaten bir kez denenmiş (gelişiyor/yanlış)
+// olur, o yüzden hâlâ 1. soruda kalınırdı; asıl aranan HİÇ dokunulmamış soru.
 function openClassStudy(clsName) {
   const en = enYakinZamanliKonum(clsName);
   aramaVeTuruSifirla();
@@ -623,8 +625,8 @@ function openClassStudy(clsName) {
     const i = studyFiltered.findIndex(q => q.code === en.kod);
     if (i >= 0) selectStudyQuestion(i);
   } else if (!filtreKonumOku()[filtreAnahtari()]) {
-    const ilkEksik = studyFiltered.findIndex(q => getLeitnerBox(q.code) !== 'learned');
-    if (ilkEksik > 0) selectStudyQuestion(ilkEksik);
+    const ilkGorulmemis = studyFiltered.findIndex(q => getLeitnerBox(q.code) === 'unseen');
+    if (ilkGorulmemis > 0) selectStudyQuestion(ilkGorulmemis);
   }
   switchView('study');
 }
