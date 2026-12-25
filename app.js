@@ -1101,7 +1101,7 @@ function renderDashUst() {
   const h = suzgecHavuzu(sinavSuzgeci()), d = devamBilgisi(), resim = soruResmi(d.q);
   const suren = sinavSuruyor(), yarim = suren ? null : sinavKaydiOku();
   const sinavKart = suren || yarim ? `<section class="kutu yarim"><div><h2>Yarım kalan sınavın var</h2><p>${suren ? 'Süre durdu, kaldığın sorudan devam edersin.' : sinavOzetMetni(yarim)}</p></div><button type="button" class="btn btn-primary" onclick="sinavDevamEt()">Sınava dön</button></section>` : '';
-  kap.innerHTML = `${sinavKart}<div class="kol"><button type="button" class="devam${resim ? '' : ' yazili'}" onclick="${d.ac}">${resim ? `<img src="media/${esc(resim)}" alt="" />` : `<q>${esc(d.q.question_tr)}</q>`}<span><b>${esc(konuKisa(d.q))}</b><small>${esc(d.alt)}</small></span><em>${d.ilk ? 'Başla' : 'Devam et'}</em></button>${haftaHtml('Bugün')}</div>
+  kap.innerHTML = `${sinavKart}<div class="kol"><button type="button" class="devam" onclick="${d.ac}">${resim ? `<img src="media/${esc(resim)}" alt="" />` : `<q>${esc(d.q.question_tr)}</q>`}<span><b>${esc(konuKisa(d.q))}</b><small>${esc(d.alt)}</small></span><em>${d.ilk ? 'Başla' : 'Devam et'}</em></button>${haftaHtml('Bugün')}</div>
     <div class="kol">${sinifSeciciHtml()}${hazirlikHtml()}<section class="kutu satirlar">${konuGruplari().map(([g, ad]) => konuSatiri(ad, g)).join('')}</section>
     <div class="uc">${karoHtml('tekrar', h.filter(q => tekrarZamaniGeldi(q.code)).length, 'Tekrar', "listeAc('due')")}${karoHtml('hata', h.filter(q => getLeitnerBox(q.code) === 'wrong').length, 'Hatalarım', "listeAc('wrong')", 'kirmizi')}${karoHtml('sayi', sayiKodlari(sayiGruplari(aktifSinif)).length, 'Sayılar', `sayiBolumuAc('${aktifSinif}')`)}</div></div>`;
 }
