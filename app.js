@@ -2390,37 +2390,89 @@ function updateFormulaCalc() {
   `;
 }
 
-function renderSignFlashcards() {
-  const grid = document.getElementById('sign-flashcards-grid');
-  if (!grid) return;
-  const cards = Array.isArray(window.SIGN_FLASHCARDS) ? window.SIGN_FLASHCARDS : [];
-  const q = (document.getElementById('sign-search-inp')?.value || '').trim().toLowerCase();
-
-  const filtered = q
-    ? cards.filter(c => `${c.code} ${c.q_tr} ${c.q_de} ${c.a_tr} ${c.a_de}`.toLowerCase().includes(q))
-    : cards;
-
-  grid.innerHTML = filtered.slice(0, 60).map((c) => `
-    <div class="formula-card" style="cursor:pointer;" onclick="this.querySelector('.fc-ans').style.display = this.querySelector('.fc-ans').style.display === 'none' ? 'block' : 'none'">
+// ── Görsel kartlar (v37) ── soru bankasından üretilir: sabit liste ve sayı sınırı yok.
+// (Eskiden 120'de kesilmiş SIGN_FLASHCARDS listesi vardı ve ekranda yalnız ilk 60'ı çiziliyordu.)
+const KART_GRUPLARI = [
+  ['tehlike', '⚠️ Tehlike levhaları', q => /^[12]\.4\.40-/.test(q.code)],
+  ['yasak', '⛔ Yasak ve mecburiyet', q => /^[12]\.4\.41-/.test(q.code)],
+  ['bilgi', 'ℹ️ Bilgi levhaları', q => /^[12]\.4\.4[23]-/.test(q.code) || ['1.2.19-109', '1.2.19-113'].includes(q.code)],
+  ['isik', '🚦 Işıklar ve polis', q => /^[12]\.2\.3[67]-/.test(q.code)],
+  ['oncelik', '🔀 Geçiş önceliği', q => /^1\.3\.01-/.test(q.code)],
+  ['sembol', '🚛 Gösterge ve semboller', q => ['1.2.34-010', '2.2.22-201', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
+    || (isKod95Question(q) && /Symbol|Schild|Handzeichen/i.test(q.question_de || ''))]
+];
+let kartGrubu = 'ALL';
+let kartBellek = null;
+function gorselKartlar() {
+  if (kartBellek) return kartBellek;
+  const uygun = DB.filter(q => q.type !== 'video' && !isEskiKod95(q)
+    && ((q.media?.images || []).length || (q.answers_tr || []).some(a => a.img)));
+  kartBellek = KART_GRUPLARI.flatMap(([grup, , test]) => uygun.filter(test).map(q => ({ q, grup })));
+  return kartBellek;
+}
+function kartGrubuSec(grup) {
+  kartGrubu = grup;
+  renderSignFlashcards();
+}
+function kartAc(el) {
+  const cevap = el.querySelector('.fc-ans');
+  const acik = cevap.style.display !== 'none';
+  cevap.style.display = acik ? 'none' : 'block';
+  el.querySelector('.fc-ipucu').textContent = acik ? '👆 Cevabı Görmek İçin Dokun' : '👆 Cevabı Gizle';
+}
+function gorselKartHtml({ q }) {
+  const sikHarf = a => String.fromCharCode(65 + (q.answers_tr || []).indexOf(a));
+  const dogru = (q.answers_tr || []).filter(a => a.is_correct);
+  const cevapTr = q.type === 'number' ? q.correct_answer_text
+    : dogru.map(a => a.text || `${sikHarf(a)} levhası`).join(' | ');
+  const cevapDe = (q.answers_de || []).filter(a => a.is_correct && a.text).map(a => a.text).join(' | ');
+  const resim = (q.media?.images || [])[0];
+  const gorsel = resim
+    ? `<img src="media/${esc(resim)}" alt="${esc(q.code)}" loading="lazy" style="max-height:130px;max-width:100%;object-fit:contain;" />`
+    : `<div class="fc-siklar">${q.answers_tr.filter(a => a.img).map(a =>
+        `<span><img src="media/${esc(a.img)}" alt="${sikHarf(a)} levhası" loading="lazy" /><b>${sikHarf(a)}</b></span>`).join('')}</div>`;
+  return `
+    <div class="formula-card" style="cursor:pointer;" onclick="kartAc(this)">
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);">
-        <span><b>${esc(c.code)}</b> • ${esc(c.category)}</span>
-        <span class="mini-pill">${c.points} Puan</span>
+        <span><b>${esc(q.code)}</b> • ${esc(isKod95Question(q) ? 'Kod 95' : q.category)}</span>
+        <span class="mini-pill">${q.points} Puan</span>
       </div>
-      <div style="background: var(--media-bg);border-radius:8px;padding:8px;text-align:center;">
-        <img src="media/${esc(c.img)}" alt="${esc(c.code)}" loading="lazy" style="max-height:130px;max-width:100%;object-fit:contain;" />
-      </div>
-      <div style="font-size:13.5px;font-weight:700;color: var(--text);">${esc(c.q_tr)}</div>
-      <div style="font-size:11.5px;color:var(--gold-ink);">🇩🇪 ${esc(c.q_de)}</div>
+      <div style="background: var(--media-bg);border-radius:8px;padding:8px;text-align:center;">${gorsel}</div>
+      <div style="font-size:13.5px;font-weight:700;color: var(--text);">${esc([q.question_tr, q.pretext_tr].filter(Boolean).join(' '))}</div>
+      <div style="font-size:11.5px;color:var(--gold-ink);">🇩🇪 ${esc(q.question_de)}</div>
       <div class="fc-ans" style="display:none;margin-top:6px;padding-top:8px;border-top:1px dashed var(--border-light);font-size:12.5px;">
-        <div style="color:var(--green-ink);font-weight:700;">✓ TR: ${esc(c.a_tr)}</div>
-        ${c.a_de ? `<div style="color:var(--muted);margin-top:3px;">✓ DE: ${esc(c.a_de)}</div>` : ''}
-        <button class="btn btn-outline" style="margin-top:8px;padding:5px 10px;font-size:11px;width:100%;" onclick="event.stopPropagation(); jumpToQuestionByCode('${esc(c.code)}')">
+        <div style="color:var(--green-ink);font-weight:700;">✓ TR: ${esc(cevapTr)}</div>
+        ${cevapDe ? `<div style="color:var(--muted);margin-top:3px;">✓ DE: ${esc(cevapDe)}</div>` : ''}
+        <button class="btn btn-outline" style="margin-top:8px;padding:5px 10px;font-size:11px;width:100%;" onclick="event.stopPropagation(); jumpToQuestionByCode('${esc(q.code)}')">
           📚 Soruya Git →
         </button>
       </div>
-      <div style="font-size:11px;color:var(--accent-ink);text-align:center;margin-top:auto;">👆 Cevabı Görmek İçin Dokun</div>
-    </div>
-  `).join('');
+      <div class="fc-ipucu" style="font-size:11px;color:var(--accent-ink);text-align:center;margin-top:auto;">👆 Cevabı Görmek İçin Dokun</div>
+    </div>`;
+}
+function renderSignFlashcards() {
+  const grid = document.getElementById('sign-flashcards-grid');
+  if (!grid) return;
+  const tum = gorselKartlar();
+  const ara = (document.getElementById('sign-search-inp')?.value || '').trim().toLowerCase();
+  const bulunan = !ara ? tum : tum.filter(({ q }) =>
+    [q.code, q.question_tr, q.question_de, q.question_sade_tr, q.correct_answer_text,
+      ...(q.answers_tr || []).filter(a => a.is_correct).flatMap(a => [a.text, a.sade]),
+      ...(q.answers_de || []).filter(a => a.is_correct).map(a => a.text)].join(' ').toLowerCase().includes(ara));
+  const goster = kartGrubu === 'ALL' ? bulunan : bulunan.filter(k => k.grup === kartGrubu);
+
+  const sayi = document.getElementById('sign-kart-sayisi');
+  if (sayi) sayi.textContent = `(${goster.length === tum.length ? tum.length : `${goster.length} / ${tum.length}`} Kart)`;
+  const gruplar = document.getElementById('sign-gruplar');
+  if (gruplar) {
+    const kaydirma = gruplar.scrollLeft; // telefonda yana kaydırılan satır başa sarmasın
+    gruplar.innerHTML = [['ALL', 'Tümü'], ...KART_GRUPLARI].map(([id, ad]) => {
+      const n = id === 'ALL' ? bulunan.length : bulunan.filter(k => k.grup === id).length;
+      return `<button type="button" class="hedef-btn${id === kartGrubu ? ' secili' : ''}" aria-pressed="${id === kartGrubu}" onclick="kartGrubuSec('${id}')">${ad} (${n})</button>`;
+    }).join('');
+    gruplar.scrollLeft = kaydirma;
+  }
+  grid.innerHTML = goster.map(gorselKartHtml).join('') || '<p style="color:var(--muted);">Aramana uyan kart yok.</p>';
 }
 
 function jumpToQuestionByCode(code) {

@@ -1948,3 +1948,11 @@ html.sinav-acik, html.sinav-acik body { overscroll-behavior-y: contain; }
   .konu-satir { grid-template-columns: minmax(0, 1fr) auto; }
   .konu-cubuk { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* v37: görsel kartlar — konu süzgeci ve resimli şıklar */
+.sign-gruplar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.sign-gruplar .hedef-btn { width: auto; padding: 8px 14px; font-size: 13px; white-space: nowrap; }
+.fc-siklar { display: flex; justify-content: center; gap: 10px; }
+.fc-siklar span { display: grid; gap: 4px; justify-items: center; color: #fff; font-size: 12px; min-width: 0; }
+.fc-siklar img { max-height: 100px; max-width: 100%; object-fit: contain; }
+@media (max-width: 600px) { .sign-gruplar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; } .sign-gruplar .hedef-btn { flex: none; } }
