@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const SURUM = '41';
+  const SURUM = '42';
   const IDB_AD = 'ehliyet-kilit';
   const IDB_DEPO = 'anahtar';
   const IDB_ANAHTAR = 'k';
@@ -147,28 +147,27 @@
       kap.innerHTML = `
         <style>
           #kilit-ekrani { position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center;
-            padding: 16px; background: var(--zemin, none), var(--bg, #0b1020); color: var(--text, #eef2fb);
+            padding: 16px; background: var(--bg, #0b1020); color: var(--text, #eef2fb);
             font-family: var(--f-metin, system-ui, -apple-system, "Segoe UI", sans-serif); }
-          #kilit-ekrani form { width: 100%; max-width: 360px; background: var(--card, #151c33); border: 1px solid var(--hair, #2a3350);
-            box-shadow: 0 0 0 5px var(--shell, transparent), 0 0 0 6px var(--border, transparent), inset 0 1px 1px var(--hilite, transparent), var(--golge, none);
+          #kilit-ekrani form { width: 100%; max-width: 360px; background: var(--card, #151c33); border: 0;
+            box-shadow: var(--golge, none);
             border-radius: 24px; padding: 28px 22px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
-          #kilit-ekrani h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
-          #kilit-ekrani p { margin: 0; font-size: 13px; color: var(--muted, #94a0bb); line-height: 1.5; }
+          #kilit-ekrani h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.04em; margin: 0; }
+          #kilit-ekrani p { margin: 0; font-size: 16px; color: var(--muted, #94a0bb); line-height: 1.5; }
           #kilit-ekrani input { width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid var(--border-light, #334155);
             background: var(--input-bg, #0b1220); color: var(--text, #fff); font-size: 16px; box-sizing: border-box; }
           #kilit-ekrani input:focus { outline: 3px solid var(--primary, #7c9bff); border-color: transparent; }
-          #kilit-ekrani button { padding: 13px; min-height: 50px; border: 0; border-radius: 999px; background: var(--cta, #fff); color: var(--cta-ink, #0b1020);
-            font-size: 15px; font-weight: 600; cursor: pointer; }
+          #kilit-ekrani button { padding: 13px; min-height: 50px; border: 0; border-radius: 16px; background: var(--dugme, #2f5bff); color: #fff;
+            font-size: 18px; font-weight: 600; cursor: pointer; text-align: center; }
           #kilit-ekrani button:disabled { opacity: .6; cursor: wait; }
-          #kilit-ekrani .hata { color: var(--red-ink, #fca5a5); font-size: 13px; font-weight: 600; min-height: 1em; }
+          #kilit-ekrani .hata { color: var(--red-ink, #fca5a5); font-size: 15px; font-weight: 600; min-height: 1em; }
         </style>
         <form autocomplete="on">
-          <div style="font-size:40px;">🔐</div>
-          <h1>Führerschein 2026 GOLD</h1>
+          <h1>Führerschein</h1>
           <p>İçerik şifrelidir. ${kilit.surum >= 2 ? 'Sana verilen kişisel şifreni' : 'Şifreyi'} bir kez gir; bu cihaz hatırlar.</p>
           <input type="password" name="sifre" placeholder="Şifre" required autocomplete="current-password" />
           <div class="hata"></div>
-          <button type="submit">🔓 Kilidi Aç</button>
+          <button type="submit">Aç</button>
         </form>`;
       document.body.appendChild(kap);
       const form = kap.querySelector('form');
@@ -182,7 +181,7 @@
         e.preventDefault();
         btn.disabled = true;
         hata.textContent = '';
-        btn.textContent = '⏳ Açılıyor...';
+        btn.textContent = 'Açılıyor…';
         try {
           const anahtar = await sifredenAnahtar(inp.value, kilit);
           if (anahtar && await anahtarDogruMu(anahtar, kilit)) {
@@ -191,14 +190,14 @@
             resolve(anahtar);
             return;
           }
-          hata.textContent = '❌ Şifre yanlış.';
+          hata.textContent = 'Şifre yanlış.';
         } catch (err) {
-          hata.textContent = '❌ Açılamadı: ' + (err && err.message ? err.message : err);
+          hata.textContent = 'Açılamadı: ' + (err && err.message ? err.message : err);
         }
         inp.value = '';
         inp.focus();
         btn.disabled = false;
-        btn.textContent = '🔓 Kilidi Aç';
+        btn.textContent = 'Aç';
       });
     });
   }

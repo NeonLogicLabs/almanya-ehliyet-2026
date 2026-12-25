@@ -51,10 +51,263 @@ let examSecondsLeft = 45 * 60;
 let examPaused = false;
 
 // Tarayıcı geri tuşuyla gezinme durumu (bkz. gecmisiBaslat)
-const GORUNUMLER = ['dashboard', 'study', 'exam', 'cheatsheet', 'stats'];
+const GORUNUMLER = ['dashboard', 'konular', 'study', 'exam', 'cheatsheet', 'stats'];
 let aktifGorunum = 'dashboard';
 let aktifSekme = 'dashboard';
 let gecmisHazir = false;
+
+// ── v42: sade görünüm ortak parçaları ────────────────────────────────────
+const IKON = {
+  ana: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  calis: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>',
+  sinav: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
+  rehber: '<path d="M12 3v18M12 5h6l2.500 2.500L18 10h-6M12 11H6l-2.500 2.500L6 16h6"/>',
+  kisi: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>',
+  ay: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>',
+  gunes: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M19 5l-1.700 1.700M6.700 17.300 5 19"/>',
+  sag: '<path d="m9 5 7 7-7 7"/>', sol: '<path d="m15 5-7 7 7 7"/>', kapat: '<path d="M6 6l12 12M18 6 6 18"/>', tik: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  ses: '<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>', bayrak: '<path d="M6 21V4h11l-2 4 2 4H6"/>',
+  yildiz: '<path d="m12 4 2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/>',
+  tekrar: '<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>', hata: '<circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.500v.1"/>',
+  sayi: '<path d="M9 4 7 20M17 4l-2 16M4 9h16M3.500 15h16"/>', buyut: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>', bes: '<path d="M16 5H9l-1 6c4-2 8 0 8 4s-5 6-9 3"/>',
+  tuzak: '<path d="M12 4 2.500 20h19zM12 10v4.500M12 17.300v.1"/>', yeni: '<circle cx="12" cy="12" r="8.500" stroke-dasharray="3 3.500"/>'
+};
+const ikon = ad => `<svg class="ik" viewBox="0 0 24 24" aria-hidden="true">${IKON[ad]}</svg>`;
+const sayiYaz = n => Number(n).toLocaleString('tr-TR');
+const cubukHtml = (oran, sinif = '') => `<span class="cubuk ${sinif}" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, oran))}%"></i></span>`;
+// Verideki adların başında emoji olabilir ("Park ve durma"); ekranda yalnız ad yazılır
+const adSade = s => String(s || '').replace(/^[^\p{L}\p{N}]+/u, '');
+
+// Uygulamanın her ekranı seçili sınıfa göre çalışır (cihazda saklanır)
+const SINIF_KEY = 'FAHRSCHULE_SINIF_V1';
+const SINIFLAR = { 'Klasse B': ['B', 'B'], 'Klasse C': ['C', 'C'], 'Klasse CE': ['CE', 'CE'], 'Kod 95': ['Kod 95', 'KOD95'] }; // ad → [kısa ad, sınav modu]
+let aktifSinif = (() => {
+  try {
+    const s = localStorage.getItem(SINIF_KEY); if (SINIFLAR[s]) return s;
+    const k = JSON.parse(localStorage.getItem('FAHRSCHULE_SON_KONUM_V1') || 'null');
+    return k && SINIFLAR[k.sinif] ? k.sinif : 'Klasse B';
+  } catch (_) { return 'Klasse B'; }
+})();
+selectedExamMode = SINIFLAR[aktifSinif][1];
+function sinifSec(sinif) {
+  if (!SINIFLAR[sinif]) return;
+  aktifSinif = sinif; selectedExamMode = SINIFLAR[sinif][1];
+  try { localStorage.setItem(SINIF_KEY, sinif); } catch (_) {}
+  sayiSinifSec(sinif);
+  gorunumuTazele();
+  document.querySelector(`.view-section.active .sinif [data-sinif="${sinif}"]`)?.focus({ preventScroll: true });
+}
+function sinifSeciciHtml() {
+  return `<div class="sinif" role="group" aria-label="Sınıf">${Object.entries(SINIFLAR).map(([ad, [kisa]]) =>
+    `<button type="button" data-sinif="${ad}" class="${ad === aktifSinif ? 'on' : ''}" aria-pressed="${ad === aktifSinif}" onclick="sinifSec('${ad}')">${kisa}</button>`).join('')}</div>`;
+}
+// Sınavda çıkan bütün sorular: temel + sınıfın kendi soruları ("sinav:Klasse B" süzgeci)
+const sinavSuzgeci = (sinif = aktifSinif) => sinif === 'Kod 95' ? 'Kod 95' : 'sinav:' + sinif;
+const suzgecHavuzu = suzgec => DB.filter(q => questionBelongsToClass(q, suzgec) && !isEskiKod95(q));
+const TEMEL_KONULAR = [['Tehlikeler', '1.1'], ['Trafik kuralları', '1.2'], ['Geçiş önceliği', '1.3'], ['Levhalar', '1.4'], ['Çevre ve sürücü', '1.5,1.8']];
+const SINIF_KONULARI = [['Güvenli sürüş', '2.1'], ['Yol kuralları', '2.2'], ['Levhalar', '2.4'], ['Belge ve çevre', '2.5,2.6,2.8'], ['Araç tekniği', '2.7']];
+const KOD95_KONULAR = [['Teknik ve yük', 'Kod 95 KB1'], ['Takograf ve mevzuat', 'Kod 95 KB2'], ['Sağlık ve lojistik', 'Kod 95 KB3']];
+// [grup süzgeci, başlık, [[konu adı, konu süzgeci], …]]
+function konuGruplari(sinif = aktifSinif) {
+  if (sinif === 'Kod 95') return [['Kod 95', 'Kod 95 soruları', KOD95_KONULAR]];
+  const yap = (s, L) => L.map(([ad, onek]) => [ad, `konu:${s}:${onek}`]);
+  return [['Grundstoff', 'Temel sorular', yap('Grundstoff', TEMEL_KONULAR)], [sinif, `${SINIFLAR[sinif][0]} soruları`, yap(sinif, SINIF_KONULARI)]];
+}
+function suzgecAdi(sinif, durum) {
+  const d = { due: 'Bugünkü tekrar', wrong: 'Hatalarım', starred: 'Kaydettiklerim', trap: 'Tuzak sorular', unseen: 'Çözmediklerim', learning: 'Gelişenler', learned: 'Öğrendiklerim', ozel: ozelListe ? ozelListe.ad : 'Özel liste', eski: 'Eski Kod 95 soruları' }[durum];
+  if (d) return d;
+  for (const s of Object.keys(SINIFLAR)) for (const [grup, ad, konular] of konuGruplari(s)) {
+    if (grup === sinif) return ad;
+    const k = konular.find(x => x[1] === sinif); if (k) return k[0];
+  }
+  return String(sinif).startsWith('sinav:') ? `${SINIFLAR[sinif.slice(6)]?.[0] || ''} sınavı soruları` : 'Bütün sorular';
+}
+// cozulen: en az bir kez çözülmüş · ogrenilen: 3 aşamayı bitirmiş · yuzde: hazırlık (gelişenler yarım sayılır)
+function sayim(liste) {
+  const s = { n: liste.length, cozulen: 0, ogrenilen: 0, hata: 0, yuzde: 0 }; let gelisen = 0;
+  liste.forEach(q => {
+    const b = getLeitnerBox(q.code);
+    if (b !== 'unseen') s.cozulen++;
+    if (b === 'learned') s.ogrenilen++; else if (b === 'learning') gelisen++; else if (b === 'wrong') s.hata++;
+  });
+  s.yuzde = s.n ? Math.min(100, Math.round((s.ogrenilen + gelisen * 0.5) / s.n * 100)) : 0;
+  return s;
+}
+function konuSatiri(ad, suzgec) {
+  const s = sayim(suzgecHavuzu(suzgec)), bitti = s.n && s.cozulen === s.n;
+  if (!s.n) return '';
+  return `<button type="button" class="konu" onclick="openClassStudy('${suzgec}')"><span>${esc(ad)}</span><small>${bitti ? 'Hepsi çözüldü' : `${sayiYaz(s.cozulen)} / ${sayiYaz(s.n)}`}</small>${cubukHtml(s.cozulen / s.n * 100, bitti ? 'tam' : '')}</button>`;
+}
+function hazirlikHtml() {
+  const s = sayim(suzgecHavuzu(sinavSuzgeci())), kalan = s.n - s.ogrenilen;
+  return `<section class="hazir"><strong>%${s.yuzde}</strong><p>${SINIFLAR[aktifSinif][0]} sınavına hazırlık<br><span>${kalan ? `Öğrenilecek ${sayiYaz(kalan)} soru var` : 'Bütün soruları öğrendin'}</span></p>${cubukHtml(s.yuzde)}</section>`;
+}
+function haftaHtml(baslik) {
+  const hedef = state.gunlukHedef || 30, bugun = new Date(), bas = new Date(bugun); bas.setDate(bugun.getDate() - (bugun.getDay() + 6) % 7);
+  let toplam = 0;
+  const gunler = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].map((ad, i) => {
+    const g = new Date(bas); g.setDate(bas.getDate() + i);
+    const n = gunlukDeger(bugunAnahtar(g)), simdi = bugunAnahtar(g) === bugunAnahtar(bugun); toplam += n;
+    return `<div class="${simdi ? 'bugun' : ''}" title="${n} soru"><i><i style="height:${Math.min(100, n / hedef * 100)}%"></i></i>${ad}</div>`;
+  }).join('');
+  const seri = calismaSerisi(), n = gunlukDeger(bugunAnahtar());
+  const yazi = baslik === 'Bugün' ? `${sayiYaz(n)} / ${hedef} soru` : `${sayiYaz(toplam)} soru`;
+  return `<section class="kutu bugun-k"><h2>${baslik}<span>${yazi}</span>${seri > 1 ? `<small>${seri} gün üst üste</small>` : ''}</h2><div class="hafta">${gunler}</div></section>`;
+}
+const soruResmi = q => (q.media?.images || [])[0] || (q.media?.posters || [])[0] || '';
+function konuKisa(q) {
+  if (!isKod95Question(q)) return konuAdi(konuAnahtari(q), q);
+  return (KOD95_KONULAR.find(k => q.classes.includes(k[1])) || ['Kod 95'])[0];
+}
+// Seçili sınıfta kaldığın yer: önce son çalışılan soru, o başka sınıftansa bu sınıftaki en yeni konum
+function devamBilgisi() {
+  const suzgecler = new Set([sinavSuzgeci(), ...konuGruplari().flatMap(([g, , k]) => [g, ...k.map(x => x[1])])]);
+  const k = sonKonumOku(), kq = k && DB.find(x => x.code === k.code);
+  if (kq && (suzgecler.has(k.sinif) || (k.sinif === 'ALL' && questionBelongsToClass(kq, sinavSuzgeci()))))
+    return { q: kq, alt: `${suzgecAdi(k.sinif, k.durum)}, ${k.sira} / ${k.toplam}`, ac: 'kaldiginYerdenDevam()' };
+  let en = null;
+  for (const [anahtar, v] of Object.entries(filtreKonumOku())) {
+    const p = anahtar.split('|');
+    if (suzgecler.has(p[0]) && p[1] === 'ALL' && p[2] === 'ALL' && p[3] === 'ALL' && (!en || v.ts > en.ts)) en = { s: p[0], code: v.code, ts: v.ts };
+  }
+  if (en) {
+    const L = suzgecHavuzu(en.s), i = L.findIndex(x => x.code === en.code);
+    if (i >= 0) return { q: L[i], alt: `${suzgecAdi(en.s)}, ${i + 1} / ${L.length}`, ac: `openClassStudy('${en.s}')` };
+  }
+  const [grup, ad] = konuGruplari()[0], L = suzgecHavuzu(grup);
+  return { q: L[0], alt: `${ad}, ${sayiYaz(L.length)} soru`, ac: `openClassStudy('${grup}')`, ilk: true };
+}
+function gorunumuTazele() {
+  if (aktifGorunum === 'dashboard') refreshDashboard();
+  else if (aktifGorunum === 'konular') renderKonular();
+  else if (aktifGorunum === 'exam') renderSinavKurulum();
+  else if (aktifGorunum === 'stats') renderStatsView();
+}
+// Hazır listeler (tekrar, hatalar…) seçili sınıfın sınav sorularında açılır
+function listeAc(durum, puan = 'ALL') {
+  aramaVeTuruSifirla();
+  document.getElementById('study-class-filter').value = sinavSuzgeci();
+  document.getElementById('study-points-filter').value = puan;
+  document.getElementById('study-status-filter').value = durum;
+  applyStudyFilters();
+  switchView('study');
+}
+function soruAra(metin) {
+  const m = String(metin || '').trim(); if (!m) return;
+  resetStudyFilters();
+  document.getElementById('study-search').value = m;
+  applyStudyFilters();
+  switchView('study');
+}
+function karoHtml(ikonAd, n, ad, tikla, sinif = '') {
+  return `<button type="button" class="${sinif}" onclick="${tikla}"><b>${sayiYaz(n)}</b>${ikon(ikonAd)}<span>${ad}</span></button>`;
+}
+// Konu süzgeçleri (Temel → Trafik kuralları…) soru listesindeki seçime de eklenir; kaldığın yer her konu için ayrı tutulur
+function konuSecenekleriEkle() {
+  const sec = document.getElementById('study-class-filter');
+  if (!sec || sec.querySelector('optgroup')) return;
+  const grup = (ad, L) => { const g = document.createElement('optgroup'); g.label = ad; L.forEach(([m, v]) => { const o = document.createElement('option'); o.value = v; o.textContent = m; g.appendChild(o); }); sec.appendChild(g); };
+  grup('Sınavda çıkanlar', ['Klasse B', 'Klasse C', 'Klasse CE'].map(s => [`${SINIFLAR[s][0]} sınavı (temel + ${SINIFLAR[s][0]})`, 'sinav:' + s]));
+  grup('Temel sorular', konuGruplari('Klasse B')[0][2]);
+  ['Klasse B', 'Klasse C', 'Klasse CE'].forEach(s => grup(`${SINIFLAR[s][0]} soruları`, konuGruplari(s)[1][2].filter(k => suzgecHavuzu(k[1]).length)));
+}
+
+// ── Çalış ekranı: konular ve hazır listeler ──
+function renderKonular() {
+  const kap = document.getElementById('konular-icerik');
+  if (!kap) return;
+  const h = suzgecHavuzu(sinavSuzgeci()), say = f => h.filter(f).length;
+  const arama = document.getElementById('konu-ara')?.value || '';
+  kap.innerHTML = `<div class="bas"><h1>Çalış</h1>${sinifSeciciHtml()}</div>
+    <form class="ara" role="search" onsubmit="event.preventDefault(); soruAra(this.elements.ara.value)"><input id="konu-ara" name="ara" type="search" class="input-control" placeholder="Kelime ya da soru kodu ara" aria-label="Soru ara" value="${esc(arama)}" /><button class="btn btn-outline" type="submit">Ara</button></form>
+    <div class="cift${konuGruplari().length < 2 ? ' tek' : ''}">${konuGruplari().map(([grup, ad, konular]) => `<section><h2>${ad}<button type="button" class="hepsi" onclick="openClassStudy('${grup}')">Hepsi, ${sayiYaz(suzgecHavuzu(grup).length)} soru</button></h2><div class="kutu satirlar">${konular.map(([k, s]) => konuSatiri(k, s)).join('')}</div></section>`).join('')}</div>
+    <h2 class="liste-baslik">Hazır listeler</h2>
+    <div class="uc alti">${karoHtml('tekrar', say(q => tekrarZamaniGeldi(q.code)), 'Bugünkü tekrar', "listeAc('due')")}${karoHtml('hata', say(q => getLeitnerBox(q.code) === 'wrong'), 'Hatalarım', "listeAc('wrong')", 'kirmizi')}${karoHtml('yildiz', say(q => state.starred[q.code]), 'Kaydettiklerim', "listeAc('starred')")}${karoHtml('yeni', say(q => getLeitnerBox(q.code) === 'unseen'), 'Çözmediklerim', "listeAc('unseen')")}${aktifSinif === 'Kod 95' ? '' : karoHtml('bes', say(q => q.points === 5), '5 puanlıklar', "listeAc('ALL', '5')")}${karoHtml('tuzak', say(q => q.is_trap), 'Tuzak sorular', "listeAc('trap')")}</div>
+    <p class="dipnot">Konuların yanındaki sayı, en az bir kez çözdüğün soruları gösterir.</p>`;
+}
+
+// ── Sınav kurulum ekranı ──
+let gecmisHepsi = false;
+function renderSinavKurulum() {
+  const kap = document.getElementById('sinav-kurulum');
+  if (!kap) return;
+  const mod = SINIFLAR[aktifSinif][1], cfg = EXAM_CONFIG[mod], kisa = SINIFLAR[aktifSinif][0];
+  const olcu = cfg.isIHK ? [['50', 'soru'], ['90', 'dakika'], ['%50', 'puan yeter']] : [[cfg.total, 'soru'], ['45', 'dakika'], ['10', 'hata puanı hakkı']];
+  const not = cfg.isIHK ? 'Puanların en az yarısını alan geçer. DIHK cevap anahtarı yayımlamaz; buradaki cevaplar resmî değildir.'
+    : `${cfg.grundCount} temel, ${cfg.classCount} ${kisa} sorusu çıkar. 5 puanlık iki soruyu yanlış yaparsan kalırsın.`;
+  const satir = (ad, alt, tikla) => `<button type="button" onclick="${tikla}"><span>${ad}<small>${alt}</small></span>${ikon('sag')}</button>`;
+  const L = state.examHistory, goster = gecmisHepsi ? L : L.slice(0, 3);
+  kap.innerHTML = `<section><h1>Deneme sınavı</h1>${sinifSeciciHtml()}<div class="olcu">${olcu.map(([n, ad]) => `<div><b>${n}</b>${ad}</div>`).join('')}</div>
+      <p>${not}</p><button type="button" class="btn btn-primary dugme" onclick="selectExamMode('${mod}'); startSelectedExam(false)">Sınavı başlat</button></section>
+    <section><h2>Başka sınavlar</h2><div class="kutu gecmis">${satir('Eksiklerime göre', 'Çözmediğin ve yanlış yaptığın sorular önce gelir', `selectExamMode('${mod}'); startSelectedExam(true)`)}${satir('Hatalarımdan', 'Yanlış yaptıkların ve kaydettiklerin, 30 dakika', `selectExamMode('${mod}'); startMistakesExam()`)}${cfg.isIHK ? '' : satir('B, C ve CE art arda', 'Birini geçince sıradaki başlar', "selectExamMode('COMBO'); startSelectedExam(false)")}</div>
+      <h2>Son sınavların</h2>${L.length ? `<div class="kutu gecmis">${goster.map(sinavGecmisSatiri).join('')}</div>${L.length > 3 ? `<button type="button" class="hepsi" onclick="gecmisHepsi = !gecmisHepsi; renderSinavKurulum()">${gecmisHepsi ? 'Daha az göster' : `Hepsini göster (${L.length})`}</button>` : ''}` : '<p>Henüz bitirdiğin bir sınav yok.</p>'}</section>`;
+}
+function sinavGecmisSatiri(h) {
+  const m = String(h.date || '').match(/^(\d+)\.(\d+)\.(\d{4})/);
+  const gun = m ? new Date(+m[3], m[2] - 1, +m[1]).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) : String(h.date || '');
+  const ad = /Hata/.test(h.mode) ? 'Hatalarımdan' : (String(h.mode).match(/Klasse (CE|C|B)|Kod 95/) || ['', ''])[1] || (/Kod 95/.test(h.mode) ? 'Kod 95' : '');
+  return `<div><span>${esc(ad ? `${ad}, ${gun}` : gun)}<small>${h.correctCount} / ${h.total} doğru, ${h.isIHK ? `${h.earnedPoints} / ${h.totalPointsPossible} puan` : `${h.wrongPoints} hata puanı`}</small></span><em class="${h.passed ? 'iyi' : 'kotu'}">${h.passed ? 'Geçtin' : 'Kaldın'}</em></div>`;
+}
+function sinavdanCik() {
+  switchView('dashboard');
+  kisaBildirim('Sınav duraklatıldı. Süre durdu, istediğin zaman devam edebilirsin.');
+}
+
+// ── Rehber rafı ──
+function renderRehberRaf() {
+  const kap = document.getElementById('rehber-raf');
+  if (!kap) return;
+  const levha = ['1-4-41-129', '1-4-40-006', '1-4-41-006', '1-4-41-024', '1-4-40-012', '1-4-41-001'];
+  const karo = (b, ornek, ad, alt) => `<button type="button" onclick="rehberSec('${b}')"><span class="ornek">${ornek}</span><b>${ad}</b><small>${alt}</small></button>`;
+  kap.innerHTML = `<h1>Rehber</h1><div class="raf"><button type="button" class="gen" onclick="rehberSec('levhalar')"><span class="levhalar">${levha.map(l => `<img src="media/${l}.jpg" alt="" />`).join('')}</span><b>Levhalar</b><small>${gorselKartlar().length} resimli kart</small></button>
+    ${karo('sayilar', '1,6 mm', 'Sayılar', `Yazarak cevaplanan ${sayiKodlari(sayiGruplari('ALL')).length} soru`)}${karo('mesafe', '50 km/h<i></i>40 m', 'Fren mesafesi', 'Hızı seç, metreyi gör')}${karo('kamyon', '4,5 saat', 'Kamyon kuralları', 'C ve CE sınıfı')}${karo('kelimeler', 'Vorfahrt', 'Almanca kelimeler', 'Sınavda sık geçenler')}</div>`;
+}
+
+// ── Soru ekranı ortak parçaları (çalışma ve sınav) ──
+function sikHtml(a, i, { key, tikla, sinif = '', etiket = '', secili = false, kapali = false }) {
+  const harf = String.fromCharCode(65 + i); // resimli şıkta harf yazılır: açıklama ve Almanca metin A/B/C diye söz eder
+  return `<div class="sik ${sinif}" role="checkbox" aria-checked="${secili}" data-key="${esc(key)}" ${kapali ? 'aria-disabled="true"' : `tabindex="0" onclick="${tikla}" onkeydown="if (event.key === ' ' && event.target === this) { event.preventDefault(); this.click(); }"`}>
+    <span class="kare" aria-hidden="true">${ikon(sinif === 'yanlis' ? 'kapat' : 'tik')}</span>
+    <div class="sik-metin">${a.img ? `<b class="sik-harf">${harf}</b>` : ''}${sikResmiHtml(a)}${a.text ? `<span>${esc(a.text)}</span>` : ''}${sadeSikHtml(a)}${etiket ? `<small class="sik-not">${etiket}</small>` : ''}</div></div>`;
+}
+function soruMetniHtml(q, showDE) {
+  return `<h1>${esc(q.question_tr)}</h1>${q.pretext_tr ? `<p class="soru-ek">${esc(q.pretext_tr)}</p>` : ''}${sadeSoruHtml(q)}${showDE && q.question_de ? `<p class="soru-de" lang="de">${esc(q.question_de)}</p>` : ''}`;
+}
+function puanMetni(q) {
+  const n = (q.answers_tr || []).filter(a => a.is_correct).length;
+  return `${q.points} puan` + (q.type === 'number' || !n ? '' : `<i>, ${isKod95Question(q) ? n + ' doğru şık' : 'çok seçmeli'}</i>`);
+}
+function sayiGirisHtml(q, vals, { onek, aktif, kapali = false, yaz, enter = '', tus }) {
+  const inputs = (Array.isArray(q.number_inputs) && q.number_inputs.length) ? q.number_inputs : [{}];
+  return `<div class="number-answer-box">${inputs.map((inp, i) => {
+    const once = inp.label_before || inp.label || '', sonra = inp.label_after || inp.unit || '';
+    return `<label class="number-input-line">${once ? `<span>${esc(once)}</span>` : ''}<input id="${onek}-num-input-${i}" type="text" inputmode="decimal" autocomplete="off" class="num-field" value="${esc(vals[i] ?? '')}" placeholder="?" aria-label="${esc(`Cevap ${once} ${sonra}`.trim())}" ${kapali ? 'readonly' : `onfocus="${aktif} = ${i}" oninput="${aktif} = ${i}; ${yaz(i)}" ${enter ? `onkeydown="if (event.key === 'Enter') { event.preventDefault(); ${enter} }"` : ''}`} />${sonra ? `<span>${esc(sonra)}</span>` : ''}</label>`;
+  }).join('')}${kapali ? '' : `<div class="numpad-grid">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ',', '⌫'].map(k => `<button type="button" class="numpad-key" ${k === '⌫' ? 'aria-label="Sil"' : ''} onclick="${tus(k)}">${k}</button>`).join('')}</div>`}</div>`;
+}
+let soruDonus = null; // sorudan ✕ ile çıkınca dönülecek ekran
+function soruKapat() { const d = soruDonus || { view: 'dashboard' }; switchView(d.view, d.tab && d.tab !== d.view ? d.tab : null); }
+function kontrolDurumu() {
+  const b = document.getElementById('kontrol-dugme'); if (!b) return;
+  const q = studyFiltered[studyIndex];
+  b.disabled = q?.type === 'number' ? !studyNumberValues.some(v => String(v ?? '').trim()) : studySelectedChoices.size === 0;
+}
+let studyNeden = false;
+function panelHtml(q) {
+  if (!studyRevealed) return `<div class="iki-d"><button type="button" class="btn btn-outline" onclick="peekStudyCorrectAnswer()">Cevabı gör</button><button type="button" id="kontrol-dugme" class="btn btn-primary dugme" onclick="checkStudyAnswer()" disabled>Kontrol et</button></div>`;
+  const s = studySonuc, [uzun, ipucu] = String(q.explanation_tr || '').split('İpucu:').map(x => x.trim());
+  const sayi = q.type === 'number' && !(s && s.dogru) ? `<p class="ipucu">Doğru cevap: ${esc(sayiCevabi(q))}</p>` : '';
+  const son = studyIndex >= studyFiltered.length - 1;
+  return `<div role="status" id="study-sonuc"><h2>${s ? (s.dogru ? 'Doğru' : 'Yanlış') : 'Doğru cevap'}</h2>${sayi}${ipucu && studyNeden ? `<p>${esc(uzun)}</p>` : ''}<p class="${ipucu ? 'ipucu' : ''}">${esc(ipucu || uzun)}</p>
+    <small class="tekrar-not">${s ? tekrarNotuHtml(s.tekrar) + ' ' : ''}Soru ${esc(q.code)}</small></div>
+    <div class="iki-d">${ipucu ? `<button type="button" class="btn btn-outline" aria-expanded="${studyNeden}" onclick="studyNeden = !studyNeden; panelCiz()">${studyNeden ? 'Kısalt' : 'Neden?'}</button>` : ''}<button type="button" class="btn btn-primary dugme" onclick="selectStudyQuestion(${son ? 0 : studyIndex + 1})">${son ? 'Liste bitti, başa dön' : 'Sıradaki soru'}</button></div>`;
+}
+function panelCiz() {
+  const p = document.getElementById('soru-panel'), q = studyFiltered[studyIndex];
+  if (!p || !q) return;
+  p.className = 'alt-panel' + (!studyRevealed ? '' : studySonuc && !studySonuc.dogru ? ' kotu' : ' iyi');
+  p.innerHTML = panelHtml(q);
+  kontrolDurumu();
+}
 
 // ── Official Exam Configs ────────────────────────────────────────────────
 const EXAM_CONFIG = {
@@ -88,7 +341,7 @@ const EXAM_CONFIG = {
     isIHK: true
   },
   MISTAKES: {
-    title: '⚡ Hatalarım & Tuzak Sorular Özel Sınavı',
+    title: 'Hatalarımdan sınav',
     grundCount: 0,
     classCount: 20,
     total: 20,
@@ -115,7 +368,9 @@ function onAppReady(fn) {
 
 onAppReady(() => {
   loadProgress();
+  konuSecenekleriEkle();
   updateDynamicCounts();
+  document.documentElement.dataset.gorunum = 'dashboard';
   updateGlobalDEButton();
   refreshDashboard();
   applyStudyFilters();
@@ -210,30 +465,6 @@ function getLeitnerBox(code) {
   return 'learning';
 }
 
-function renderLeitnerDotsHtml(code) {
-  const st = state.qStats[code];
-  const streak = st ? Math.min(3, st.correctStreak || 0) : 0;
-  const isWrong = st && st.status === 'wrong';
-
-  let dots = '';
-  for (let i = 1; i <= 3; i++) {
-    let cls = 'l-dot';
-    if (streak >= i) cls += ' filled';
-    else if (isWrong && i === 1) cls += ' err';
-    dots += `<span class="${cls}"></span>`;
-  }
-
-  let label = 'Yeni (0/3)';
-  if (streak >= 3) label = 'Tam Öğrenildi (3/3)';
-  else if (streak > 0) label = `Gelişiyor (${streak}/3)`;
-  else if (isWrong) label = 'Hatalı (0/3)';
-  if (st) {
-    const t = tekrarGunu(st);
-    label += t <= bugunAnahtar() ? ' · 🔁 tekrar zamanı' : ` · tekrar ${tekrarMetni(t)}`;
-  }
-
-  return `<span class="leitner-dots" title="Aralıklı tekrar: doğru cevaptan sonra 1, 3 ve 7 gün sonra yeniden sorulur">${dots} <span>${label}</span></span>`;
-}
 
 // ── Tarayıcı geri/ileri tuşuyla gezinme ─────────────────────────────────
 // Her sekme değişimi tarayıcı geçmişine yazılır; geri tuşu bir önceki ekrana ve
@@ -271,12 +502,14 @@ function gecmisiBaslat() {
 function switchView(viewName, highlightTabName = null, secenek = {}) {
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   const tabKeyYeni = highlightTabName || viewName;
+  if (viewName === 'study' && aktifGorunum !== 'study') soruDonus = { view: aktifGorunum, tab: aktifSekme };
   if (!secenek.gecmis && (viewName !== aktifGorunum || tabKeyYeni !== aktifSekme)) {
     if (cekmeceAcikMi()) closeStudyDrawer(true);
     gecmiseYaz({ view: viewName, tab: tabKeyYeni });
   }
   aktifGorunum = viewName;
   aktifSekme = tabKeyYeni;
+  document.documentElement.dataset.gorunum = viewName; // soru ve sınav sırasında menüler gizlenir (styles.css)
 
   // Pause exam timer when navigating away from exam view; resume when returning
   if (viewName !== 'exam') {
@@ -285,27 +518,25 @@ function switchView(viewName, highlightTabName = null, secenek = {}) {
     examPaused = false;
   }
 
-  document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
-  const target = document.getElementById('view-' + viewName);
-  if (target) target.classList.add('active');
-
-  const tabKey = highlightTabName || viewName;
-  document.querySelectorAll('.nav-tab, .bottom-nav-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === tabKey);
+  document.querySelectorAll('.view-section').forEach(s => s.classList.toggle('active', s.id === 'view-' + viewName));
+  const sekme = viewName === 'study' ? 'konular' : viewName;
+  document.querySelectorAll('.nav-tab, .bottom-nav-btn, .kisi').forEach(btn => {
+    const on = btn.dataset.view === sekme;
+    btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
   });
 
   if (viewName === 'dashboard') refreshDashboard();
-  if (viewName === 'exam') sinavDevamKutusu();
+  if (viewName === 'konular') renderKonular();
+  if (viewName === 'exam') { renderSinavKurulum(); sinavDevamKutusu(); }
   if (viewName === 'stats') renderStatsView();
-  if (viewName === 'cheatsheet') {
-    rehberSec(rehberBolum, false);
-  }
+  if (viewName === 'cheatsheet') rehberGoster(tabKeyYeni.startsWith('rehber-') ? tabKeyYeni.slice(7) : null);
   if (typeof secenek.y === 'number') {
     // Geri tuşuyla dönüldü: o ekrandaki eski kaydırma konumuna dön
     const y = secenek.y;
     requestAnimationFrame(() => window.scrollTo(0, y));
   } else {
-    window.scrollTo({ top: 0, behavior: secenek.gecmis ? 'auto' : 'smooth' });
+    window.scrollTo({ top: 0 });
   }
 }
 
@@ -323,11 +554,9 @@ function toggleGlobalGerman() {
 }
 
 function updateGlobalDEButton() {
-  const btn = document.getElementById('global-de-btn');
-  const txt = document.getElementById('global-de-state');
-  if (!btn || !txt) return;
-  btn.classList.toggle('active', !!state.alwaysShowDE);
-  txt.textContent = state.alwaysShowDE ? 'AÇIK' : 'KAPALI';
+  const b = document.getElementById('global-de-btn');
+  if (!b) return;
+  b.setAttribute('aria-checked', !!state.alwaysShowDE);
 }
 
 // ── Text-to-Speech (Checks Active View Properly!) ────────────────────────
@@ -374,51 +603,11 @@ function speakCurrentQuestion() {
 }
 
 // ── Dashboard Logic ──────────────────────────────────────────────────────
-function refreshDashboard() {
-  renderDashUst();
-  sinifCalisSatirlari();
-  // Eski (2026 havuzunda olmayan) Kod 95 soruları çalışma listesinde görünmediği için sayılmaz;
-  // yoksa hazırlık yüzdesi hiç %100 olamaz ve "Hatalarım" sayısı listeyle tutmaz.
-  const havuz = DB.filter(q => !isEskiKod95(q));
-  const total = havuz.length;
-  let learned = 0;
-  let learning = 0;
-  let wrong = 0;
-
-  havuz.forEach(q => {
-    const box = getLeitnerBox(q.code);
-    if (box === 'learned') learned++;
-    else if (box === 'learning') learning++;
-    else if (box === 'wrong') wrong++;
-  });
-
-  const starredCount = Object.keys(state.starred).filter(k => state.starred[k]).length;
-  const seen = learned + learning + wrong;
-  const weightedScore = learned + (learning * 0.5);
-  const pct = total > 0 ? Math.min(100, Math.round((weightedScore / total) * 100)) : 0;
-  const passedExams = state.examHistory.filter(e => e.passed).length;
-
-  document.getElementById('kpi-total-q').textContent = total.toLocaleString('tr-TR');
-  document.getElementById('kpi-learned').textContent = learned.toLocaleString('tr-TR');
-  document.getElementById('kpi-wrong').textContent = wrong.toLocaleString('tr-TR');
-  document.getElementById('kpi-starred').textContent = starredCount.toLocaleString('tr-TR');
-
-  document.getElementById('dash-ready-pct').textContent = pct + '%';
-  document.getElementById('dash-ready-bar').style.width = pct + '%';
-  document.getElementById('dash-seen-text').textContent = `Çözülen: ${seen} / ${total} (3/3 Ustalaşılan: ${learned})`;
-  document.getElementById('dash-exams-passed').textContent = `Geçilen Sınav: ${passedExams}`;
-
-  const lbl = document.getElementById('dash-ready-label');
-  if (pct >= 85) lbl.textContent = '🟢 Sınava Tamamen Hazırsın!';
-  else if (pct >= 50) lbl.textContent = '🟡 İyi Gidiyorsun, Devam Et!';
-  else if (seen > 0) lbl.textContent = '🟠 Temel Oluşuyor, Pratiğe Devam';
-  else lbl.textContent = '🚀 Hemen İlk Sorudan Başla';
-}
+function refreshDashboard() { renderDashUst(); }
 
 function openClassStudy(clsName) {
+  aramaVeTuruSifirla();
   document.getElementById('study-class-filter').value = clsName;
-  const tur = document.getElementById('study-type-filter'); if (tur) tur.value = 'ALL';
-  const ara = document.getElementById('study-search'); if (ara) ara.value = '';
   document.getElementById('study-status-filter').value = 'ALL';
   document.getElementById('study-points-filter').value = 'ALL';
   applyStudyFilters();
@@ -431,55 +620,10 @@ function aramaVeTuruSifirla() {
   const ara = document.getElementById('study-search'); if (ara) ara.value = '';
 }
 
-function openFilteredStudy(statusType) {
-  aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = 'ALL';
-  document.getElementById('study-points-filter').value = 'ALL';
-  document.getElementById('study-status-filter').value = statusType;
-  applyStudyFilters();
-  switchView('study', statusType === 'wrong' ? 'mistakes' : 'study');
-}
 
-function filterCriticalFivePoints() {
-  aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = 'ALL';
-  document.getElementById('study-status-filter').value = 'ALL';
-  document.getElementById('study-points-filter').value = '5';
-  applyStudyFilters();
-  switchView('study');
-}
 
-function bugunTekrarSayisi() {
-  return DB.filter(q => !isEskiKod95(q) && tekrarZamaniGeldi(q.code)).length;
-}
-function openTodayReview() {
-  aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = 'ALL';
-  document.getElementById('study-points-filter').value = 'ALL';
-  document.getElementById('study-status-filter').value = 'due';
-  applyStudyFilters();
-  switchView('study');
-}
 
-function filterTrapQuestions() {
-  aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = 'ALL';
-  document.getElementById('study-points-filter').value = 'ALL';
-  document.getElementById('study-status-filter').value = 'trap';
-  applyStudyFilters();
-  switchView('study');
-}
 
-function openMistakesAndFavorites() {
-  const wrongCount = DB.filter(q => !isEskiKod95(q) && getLeitnerBox(q.code) === 'wrong').length;
-  aramaVeTuruSifirla();
-  document.getElementById('study-class-filter').value = 'ALL';
-  document.getElementById('study-points-filter').value = 'ALL';
-  document.getElementById('study-status-filter').value = wrongCount > 0 ? 'wrong' : 'starred';
-  applyStudyFilters();
-  // Highlight the 'mistakes' tab in the topbar!
-  switchView('study', 'mistakes');
-}
 
 // ── Study Mode Logic ─────────────────────────────────────────────────────
 function isEskiKod95(q) {
@@ -492,27 +636,21 @@ function isKod95Question(q) {
 
 // Counts shown in labels are computed from the data so they never drift out of sync.
 function updateDynamicCounts() {
-  const fmt = n => n.toLocaleString('tr-TR');
-  const countClass = cls => DB.filter(q => questionBelongsToClass(q, cls) && !isEskiKod95(q)).length;
-
-  const clsSel = document.getElementById('study-class-filter');
-  if (clsSel) {
-    Array.from(clsSel.options).forEach(opt => {
-      if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent.trim();
-      opt.textContent = `${opt.dataset.baseLabel} – ${fmt(countClass(opt.value))}`;
-    });
-  }
-
-  const trapTotal = DB.filter(q => q.is_trap).length;
-  const trapBtn = document.getElementById('dash-trap-btn');
-  if (trapBtn) trapBtn.textContent = `🛑 Tuzak Sorular (${fmt(trapTotal)})`;
-  const trapOpt = document.querySelector('#study-status-filter option[value="trap"]');
-  if (trapOpt) trapOpt.textContent = `🛑 Tuzak Sorular (${fmt(trapTotal)})`;
+  document.querySelectorAll('#study-class-filter option').forEach(opt => {
+    if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent.trim();
+    opt.textContent = `${opt.dataset.baseLabel}, ${sayiYaz(suzgecHavuzu(opt.value).length)}`;
+  });
 }
 
 function questionBelongsToClass(q, clsFilter) {
   if (clsFilter === 'ALL') return true;
-  return Array.isArray(q.classes) && q.classes.includes(clsFilter);
+  if (!Array.isArray(q.classes)) return false;
+  if (clsFilter.startsWith('sinav:')) return q.classes.includes('Grundstoff') || q.classes.includes(clsFilter.slice(6));
+  if (clsFilter.startsWith('konu:')) { // "konu:Klasse B:2.5,2.6" → o sınıfın bu resmî bölümleri
+    const [, sinif, onekler] = clsFilter.split(':');
+    return q.classes.includes(sinif) && onekler.split(',').some(o => q.code.startsWith(o + '.'));
+  }
+  return q.classes.includes(clsFilter);
 }
 
 function applyStudyFilters() {
@@ -579,28 +717,6 @@ function filtreKonumYaz(m) {
 }
 // Sınıf kartlarında çalışma satırları (v41): sınavda çıkan her soru grubu ayrı düğme, kendi ilerlemesi ve kaldığın yerle.
 // Temel (Grundstoff) sorular eskiden kartlarda yoktu; oysa B sınavının 30 sorusunun 20'si onlardan gelir.
-const SINIF_GRUPLARI = {
-  'Klasse B': [['Grundstoff', 'Temel sorular', '20 soru'], ['Klasse B', 'B soruları', '10 soru']],
-  'Klasse C': [['Grundstoff', 'Temel sorular', '10 soru'], ['Klasse C', 'C soruları', '27 soru']],
-  'Klasse CE': [['Grundstoff', 'Temel sorular', '10 soru'], ['Klasse CE', 'CE soruları', '20 soru']],
-  'Kod 95': [['Kod 95', 'Kod 95 soruları', '50 soru']]
-};
-function sinifCalisSatirlari() {
-  const m = filtreKonumOku();
-  document.querySelectorAll('.sinif-calis[data-sinif]').forEach(el => {
-    el.innerHTML = (SINIF_GRUPLARI[el.dataset.sinif] || []).map(([grup, ad, sinavda]) => {
-      const liste = DB.filter(q => questionBelongsToClass(q, grup) && !isEskiKod95(q));
-      const k = m[filtreAnahtari(grup, 'ALL', 'ALL', 'ALL', '')];
-      const yer = k ? liste.findIndex(q => q.code === k.code) + 1 : 0;
-      const kutu = liste.map(q => getLeitnerBox(q.code));
-      const yuzde = Math.round((kutu.filter(b => b === 'learned').length + kutu.filter(b => b === 'learning').length * 0.5) / Math.max(1, liste.length) * 100);
-      return `<button type="button" class="calis-satir" onclick="openClassStudy('${grup}')">
-        <span class="calis-ad"><b>${ad}</b><small>${yer ? `${yer}. sorudasın · ` : ''}${liste.length} soru · sınavda ${sinavda}</small></span>
-        <span class="calis-yuzde">%${yuzde}</span>
-        <span class="calis-cubuk" aria-hidden="true"><i style="width:${yuzde}%"></i></span></button>`;
-    }).join('');
-  });
-}
 
 // Fixed Bug #6: Render ALL filtered questions in sidebar using fast DocumentFragment
 function renderStudySidebarList() {
@@ -614,24 +730,12 @@ function renderStudySidebarList() {
     const box = getLeitnerBox(q.code);
     const isStarred = !!state.starred[q.code];
 
-    const item = document.createElement('div');
+    const item = document.createElement('button');
+    item.type = 'button';
     item.className = 'q-list-item' + (i === studyIndex ? ' active' : '');
     item.dataset.idx = i;
 
-    let statusIcon = '⚪';
-    if (box === 'learned') statusIcon = '🟩';
-    else if (box === 'learning') statusIcon = '🟨';
-    else if (box === 'wrong') statusIcon = '🟥';
-
-    item.innerHTML = `
-      <div class="q-list-top">
-        <span>${statusIcon} ${esc(q.code)} ${isStarred ? '⭐' : ''}</span>
-        <div class="q-list-badges">
-          <span class="mini-pill ${q.points === 5 ? 'pts-5' : ''}">${q.points}P</span>
-        </div>
-      </div>
-      <div class="q-list-title">${esc(q.question_tr)}</div>
-    `;
+    item.innerHTML = `<i class="nokta ${box}"></i><span><b>${esc(q.code)}${isStarred ? ', kayıtlı' : ''}</b>${esc(q.question_tr)}</span><small>${q.points} p</small>`;
     item.onclick = () => {
       selectStudyQuestion(i);
       closeStudyDrawer();
@@ -643,14 +747,8 @@ function renderStudySidebarList() {
 
 function selectStudyQuestion(idx) {
   if (!studyFiltered.length) {
-    document.getElementById('study-question-container').innerHTML = `
-      <div style="text-align:center;padding:40px 20px;color:var(--muted);">
-        <div style="font-size:42px;margin-bottom:10px;">📭</div>
-        <h3>Bu filtreye uygun soru bulunamadı</h3>
-        <p style="font-size:13px;margin-top:6px;">Filtreleri sıfırlayarak tüm sorulara dönebilirsin.</p>
-        <button class="btn btn-outline" style="margin-top:14px;" onclick="resetStudyFilters()">Filtreleri Sıfırla</button>
-      </div>
-    `;
+    document.getElementById('study-question-container').innerHTML = `<div class="soru-ust"><button type="button" class="yuvar" onclick="soruKapat()" aria-label="Kapat">${ikon('kapat')}</button></div>
+      <div class="bos-liste"><h1>Bu listede soru yok</h1><p>Aramayı ya da süzgeci değiştir.</p><div class="dugmeler"><button type="button" class="btn btn-outline" onclick="openStudyDrawer()">Süzgeci aç</button><button type="button" class="btn btn-primary" onclick="resetStudyFilters()">Bütün sorular</button></div></div>`;
     return;
   }
 
@@ -664,6 +762,7 @@ function selectStudyQuestion(idx) {
   studyActiveNumIdx = 0;
   studyRevealed = false;
   studySonuc = null;
+  studyNeden = false;
   studyBakildi = false;
   studyLocalShowDE = false;
   studyShuffledOptions = curQ && Array.isArray(curQ.answers_tr)
@@ -678,6 +777,7 @@ function selectStudyQuestion(idx) {
   });
 
   renderStudyQuestion();
+  if (aktifGorunum === 'study') window.scrollTo({ top: 0 });
 }
 
 function resetStudyFilters() {
@@ -693,80 +793,15 @@ function renderStudyQuestion() {
   const container = document.getElementById('study-question-container');
   const q = studyFiltered[studyIndex];
   if (!q || !container) return;
-
-  const showDE = state.alwaysShowDE || studyLocalShowDE;
-  const isStarred = !!state.starred[q.code];
-  const isLastQuestion = studyIndex >= studyFiltered.length - 1;
-
-  let ptsClass = '';
-  if (q.points === 5) ptsClass = 'pts-5';
-  else if (q.points === 4) ptsClass = 'pts-4';
-
+  const showDE = state.alwaysShowDE || studyLocalShowDE, kayitli = !!state.starred[q.code], n = studyFiltered.length, medya = buildMediaHtml(q);
   container.innerHTML = `
-    <div class="q-toolbar">
-      <div class="q-meta-tags">
-        <span class="q-tag">${studyIndex + 1} / ${studyFiltered.length}</span>
-        <span class="q-tag">Kod: ${esc(q.code)}</span>
-        <span class="q-tag cat">${esc(q.category)}</span>
-        <span class="q-tag ${ptsClass}">${q.points} Puan ${q.points === 5 ? '⚠️' : ''}</span>
-        ${renderLeitnerDotsHtml(q.code)}
-      </div>
-      <div class="q-tool-btns">
-        <button class="tool-btn ${showDE ? 'active-de' : ''}" onclick="toggleStudyLocalDE()">
-          🇩🇪 ${showDE ? 'Almancayı Gizle' : 'Almancasını Göster'}
-        </button>
-        <button class="tool-btn ${studyRevealed ? 'active-corr' : ''}" onclick="peekStudyCorrectAnswer()">
-          👁️ ${studyRevealed ? 'Cevap Açık' : 'Doğru Cevabı Gör'}
-        </button>
-        <button class="tool-btn ${isStarred ? 'active-star' : ''}" onclick="toggleStar('${esc(q.code)}')">
-          ${isStarred ? '⭐ Kayıtlı' : '☆ Kaydet'}
-        </button>
-      </div>
-    </div>
-
-    ${studySonucHtml(q)}
-    <div class="q-title-tr">${esc(q.question_tr)}</div>
-    ${sadeSoruHtml(q)}
-    ${showDE && q.question_de ? `<div class="q-title-de">🇩🇪 ${esc(q.question_de)}</div>` : ''}
-    ${q.pretext_tr ? `<div class="q-pretext">${esc(q.pretext_tr)}</div>` : ''}
-    ${buildKaynakNotuHtml(q)}
-
-    ${buildMediaHtml(q)}
-    ${buildStudyAnswerAreaHtml(q)}
-
-    ${studyRevealed && q.explanation_tr ? `
-      <div class="tr-explanation-box">
-        <b>🇹🇷 Neden böyle?</b><br/>
-        ${esc(q.explanation_tr)}
-      </div>
-    ` : ''}
-
-    ${showDE ? buildGermanReferenceHtml(q, studyRevealed) : ''}
-
-    <div class="study-footer-nav">
-      <button class="btn btn-outline" ${studyIndex <= 0 ? 'disabled' : ''} onclick="selectStudyQuestion(${studyIndex - 1})">
-        ← Önceki Soru
-      </button>
-
-      ${!studyRevealed ? `
-        <button class="btn btn-gold" style="min-width:210px;" onclick="checkStudyAnswer()">
-          ✓ Cevabı Kontrol Et
-        </button>
-      ` : (isLastQuestion ? `
-        <button class="btn btn-primary" style="min-width:210px;" onclick="selectStudyQuestion(0)">
-          🏁 Liste Bitti (Başa Dön ↺)
-        </button>
-      ` : `
-        <button class="btn btn-primary" style="min-width:210px;" onclick="selectStudyQuestion(${studyIndex + 1})">
-          Sonraki Soruya Geç →
-        </button>
-      `)}
-
-      <button class="btn btn-outline" ${isLastQuestion ? 'disabled' : ''} onclick="selectStudyQuestion(${studyIndex + 1})">
-        Sonraki →
-      </button>
-    </div>
-  `;
+    <div class="soru-ust"><button type="button" class="yuvar" onclick="soruKapat()" aria-label="Kapat">${ikon('kapat')}</button>${cubukHtml((studyIndex + 1) / n * 100)}
+      <div class="gez"><button type="button" onclick="selectStudyQuestion(${studyIndex - 1})" ${studyIndex ? '' : 'disabled'} aria-label="Önceki soru">${ikon('sol')}</button><button type="button" class="kacinci" onclick="openStudyDrawer()" aria-label="Soru listesini aç, ${studyIndex + 1} / ${n}">${studyIndex + 1} / ${n}</button><button type="button" onclick="selectStudyQuestion(${studyIndex + 1})" ${studyIndex < n - 1 ? '' : 'disabled'} aria-label="Sonraki soru">${ikon('sag')}</button></div></div>
+    <div class="soru${medya ? '' : ' resimsiz'}">${medya}<div class="govde">${soruMetniHtml(q, showDE)}
+      <div class="arac"><span>${studyRevealed ? `${q.points} puan` : puanMetni(q)}</span>${studyRevealed ? '<button type="button" onclick="peekStudyCorrectAnswer()">Yeniden dene</button>' : ''}<button type="button" class="${showDE ? 'on' : ''}" aria-pressed="${showDE}" onclick="toggleStudyLocalDE()">Almanca</button><button type="button" class="ikon" onclick="speakCurrentQuestion()" aria-label="Sesli oku">${ikon('ses')}</button><button type="button" class="ikon${kayitli ? ' kayitli' : ''}" aria-pressed="${kayitli}" onclick="toggleStar('${esc(q.code)}')" aria-label="Soruyu kaydet">${ikon('yildiz')}</button></div>
+      ${buildStudyAnswerAreaHtml(q)}${showDE ? buildGermanReferenceHtml(q, studyRevealed) : ''}${buildKaynakNotuHtml(q)}</div>
+      <div id="soru-panel" class="alt-panel"></div>${studyRevealed && q.type === 'number' ? sayiAilesiHtml(q) : ''}</div>`;
+  panelCiz();
 }
 
 function toggleStudyLocalDE() {
@@ -838,11 +873,10 @@ function toggleStar(code) {
 
 // Sade Türkçe (v28): resmi sınav metni aynen kalır, altında anlaşılır anlatımı gösterilir.
 function sadeSoruHtml(q) {
-  return q && q.question_sade_tr && q.question_sade_tr !== q.question_tr
-    ? `<div class="q-sade"><span class="q-sade-etiket">Kısaca</span>${esc(q.question_sade_tr)}</div>` : '';
+  return q && q.question_sade_tr && q.question_sade_tr !== q.question_tr ? `<p class="soru-sade">Kısaca: ${esc(q.question_sade_tr)}</p>` : '';
 }
 function sadeSikHtml(a) {
-  return a && a.sade && a.sade !== a.text ? `<div class="option-sade">${esc(a.sade)}</div>` : '';
+  return a && a.sade && a.sade !== a.text ? `<small>${esc(a.sade)}</small>` : '';
 }
 
 // Şıklar ezber olmasın diye karıştırılır; levhalı (resimli) şıklarda sıra sabit kalır,
@@ -855,202 +889,66 @@ function sikSirasi(q) {
 // Resimli şık (ör. "Hangi trafik işareti…?" sorularında levha seçenekleri)
 function sikResmiHtml(a) {
   if (!a || !a.img) return '';
-  return `<span class="option-img-kap"><img class="option-img" src="media/${esc(a.img)}" alt="Şık görseli" loading="lazy" />`
-    + `<button class="sik-buyut" type="button" aria-label="Görseli büyüt" onclick="event.stopPropagation(); openLightbox('media/${esc(a.img)}')">🔍</button></span>`;
+  return `<span class="option-img-kap"><img class="option-img" src="media/${esc(a.img)}" alt="Şık görseli" />`
+    + `<button class="sik-buyut" type="button" aria-label="Görseli büyüt" onclick="event.stopPropagation(); openLightbox('media/${esc(a.img)}')">${ikon('buyut')}</button></span>`;
 }
 
 function buildMediaHtml(q) {
-  const imgs = q.media?.images || [];
-  const vids = q.media?.videos || [];
-  const posters = q.media?.posters || [];
+  const imgs = q.media?.images || [], vids = q.media?.videos || [], posters = q.media?.posters || [];
   if (!imgs.length && !vids.length) return '';
-
-  let html = '<div class="q-media-box">';
-  if (vids.length) {
-    vids.forEach((v, idx) => {
-      const posterAttr = posters[idx] ? `poster="media/${esc(posters[idx])}"` : '';
-      html += `
-        <video controls preload="metadata" playsinline muted ${posterAttr}>
-          <source src="media/${esc(v)}" type="video/mp4" onerror="videoAcilmadi(this)" />
-        </video>
-      `;
-    });
-  } else {
-    imgs.forEach(img => {
-      html += `<img src="media/${esc(img)}" alt="Soru Görseli" onclick="openLightbox('media/${esc(img)}')" />`;
-    });
-  }
-  html += '</div>';
-  return html;
+  return `<div class="resim">${vids.length
+    ? vids.map((v, i) => `<video controls preload="metadata" playsinline muted ${posters[i] ? `poster="media/${esc(posters[i])}"` : ''}><source src="media/${esc(v)}" type="video/mp4" onerror="videoAcilmadi(this)" /></video>`).join('')
+    : imgs.map(img => `<div><img src="media/${esc(img)}" alt="Soru görseli" onclick="openLightbox('media/${esc(img)}')" /><button type="button" onclick="openLightbox('media/${esc(img)}')" aria-label="Resmi büyüt">${ikon('buyut')}</button></div>`).join('')}</div>`;
 }
 
 // Fixed Bug #1: Render ALL number_inputs (1 or 2 boxes) and validate all of them!
 function buildStudyAnswerAreaHtml(q) {
   if (q.type === 'number') {
-    const inputs = (Array.isArray(q.number_inputs) && q.number_inputs.length)
-      ? q.number_inputs
-      : [{}];
-
-    let feedbackHtml = '';
-    if (studyRevealed) {
-      const ok = evaluateNumberQuestion(q, studyNumberValues);
-      feedbackHtml = ok
-        ? `<div style="margin-top:12px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border:1px solid var(--green);color:var(--green-ink);font-weight:700;">
-             ✅ Doğru Cevap! (${esc(sayiCevabi(q))})
-           </div>`
-        : `<div style="margin-top:12px;padding:10px 14px;border-radius:9px;background:var(--red-soft);border:1px solid var(--red);color:var(--red-ink);font-weight:700;">
-             ❌ Yanlış! Doğru cevap: <b>${esc(sayiCevabi(q))}</b>
-           </div>`;
-    }
-
-    const linesHtml = inputs.map((inp, idx) => {
-      const before = inp.label_before || inp.label || '';
-      const after = inp.label_after || inp.unit || '';
-      const val = studyNumberValues[idx] ?? '';
-      const isFocused = studyActiveNumIdx === idx;
-      return `
-        <div class="number-input-line">
-          ${before ? `<span style="font-size:13px;color:var(--muted);">${esc(before)}</span>` : ''}
-          <input id="study-num-input-${idx}" type="text" inputmode="decimal"
-            class="num-field" style="${isFocused && inputs.length > 1 ? 'border-color:var(--primary);' : ''}"
-            value="${esc(val)}" placeholder="?"
-            ${studyRevealed ? 'readonly' : ''}
-            onfocus="studyActiveNumIdx = ${idx}"
-            oninput="studyActiveNumIdx = ${idx}; studyNumberValues[${idx}] = this.value"
-            onkeydown="if (event.key === 'Enter') { event.preventDefault(); studyNumberValues[${idx}] = this.value; if (!studyRevealed) checkStudyAnswer(); }" />
-          ${after ? `<span style="font-size:13px;color:var(--muted);">${esc(after)}</span>` : ''}
-        </div>
-      `;
-    }).join('');
-
-    return `
-      <div class="number-answer-box">
-        ${linesHtml}
-        ${!studyRevealed ? `
-          <div class="numpad-grid">
-            ${['1','2','3','4','5','6','7','8','9','0',',','⌫'].map(k =>
-              `<button class="numpad-key" onclick="pressStudyNumpad('${k}')">${k}</button>`
-            ).join('')}
-          </div>
-        ` : ''}
-        ${feedbackHtml}
-      </div>
-      ${studyRevealed ? sayiAilesiHtml(q) : ''}
-    `;
+    return sayiGirisHtml(q, studyNumberValues, {
+      onek: 'study', aktif: 'studyActiveNumIdx', kapali: studyRevealed,
+      yaz: i => `studyNumberValues[${i}] = this.value; kontrolDurumu()`, enter: 'checkStudyAnswer()', tus: k => `pressStudyNumpad('${k}')`
+    });
   }
-
-  // Multiple choice (Shuffled order to prevent position memorization!)
-  const answers = (studyShuffledOptions && studyShuffledOptions.length)
-    ? studyShuffledOptions
-    : (q.answers_tr || []);
-  let html = cokDogruNotuHtml(q) + '<div class="options-list">';
-  answers.forEach((a, displayIdx) => {
-    const key = String(a.num != null ? a.num : displayIdx + 1);
-    const displayLabel = String.fromCharCode(65 + displayIdx); // A, B, C
-    const isSel = studySelectedChoices.has(key);
-    const isCorr = !!a.is_correct;
-
-    let rowCls = 'option-row';
-    let badgeHtml = '';
-    let checkSymbol = displayLabel;
-
-    if (!studyRevealed) {
-      if (isSel) {
-        rowCls += ' selected';
-        checkSymbol = '✓';
-      }
-    } else {
-      if (isCorr && isSel) {
-        rowCls += ' correct-hit';
-        checkSymbol = '✓';
-        badgeHtml = '<div class="option-status-badge" style="color:var(--green);">✓ Doğru İşaretledin</div>';
-      } else if (!isCorr && isSel) {
-        rowCls += ' wrong-hit';
-        checkSymbol = '✕';
-        badgeHtml = '<div class="option-status-badge" style="color:var(--red);">✕ Yanlış İşaretledin (Bu şık yanlış)</div>';
-      } else if (isCorr && !isSel) {
-        rowCls += ' missed-hit';
-        checkSymbol = '!';
-        badgeHtml = '<div class="option-status-badge" style="color:var(--gold);">⚠️ Bu şıkkı da işaretlemeliydin!</div>';
-      }
+  const answers = (studyShuffledOptions && studyShuffledOptions.length) ? studyShuffledOptions : (q.answers_tr || []);
+  return `<div class="siklar">${answers.map((a, i) => {
+    const key = String(a.num != null ? a.num : i + 1), sec = studySelectedChoices.has(key);
+    let sinif = sec ? 'sec' : '', etiket = '';
+    if (studyRevealed) {
+      sinif = a.is_correct ? (sec ? 'dogru' : 'eksik') : (sec ? 'yanlis' : '');
+      if (sinif === 'eksik') etiket = 'Bunu da seçmeliydin';
+      if (sinif === 'yanlis') etiket = 'Bu şık yanlış';
     }
-
-    html += `
-      <div class="${rowCls}" onclick="toggleStudyChoice('${key}')">
-        <div class="option-check">${checkSymbol}</div>
-        <div class="option-content">
-          ${sikResmiHtml(a)}${a.text ? `<div class="option-tr">${esc(a.text)}</div>` : ''}${sadeSikHtml(a)}
-          ${badgeHtml}
-        </div>
-      </div>
-    `;
-  });
-  html += '</div>';
-  return html;
+    return sikHtml(a, i, { key, sinif, etiket, secili: sec, kapali: studyRevealed, tikla: `toggleStudyChoice('${key}')` });
+  }).join('')}</div>`;
 }
 
 // Şıklı sorularda puanlama kuralını hatırlatan kısa not.
 // TÜV/DEKRA: birden fazla şık doğru olabilir; soru ancak TÜM doğrular işaretlenip hiç yanlış
 // işaretlenmezse doğru sayılır. IHK (Kod 95): 1 puanlık soruda 1, 2 puanlıkta 2 doğru şık vardır.
-function cokDogruNotuHtml(q) {
-  const dogruSayisi = (q.answers_tr || []).filter(a => a.is_correct).length;
-  const metin = isKod95Question(q)
-    ? `☑️ Bu soruda <b>${dogruSayisi}</b> doğru şık var. Hepsini işaretle; eksik veya fazla işaret yanlış sayılır.`
-    : '☑️ Birden fazla şık doğru olabilir. <b>Tüm doğru şıkları</b> işaretle; eksik veya fazla işaret yanlış sayılır.';
-  return `<div class="cok-dogru-notu" style="margin:6px 0 8px;font-size:12px;color:var(--muted);">${metin}</div>`;
-}
 
 // Kod 95: sorunun resmi DIHK havuzuyla karşılaştırma sonucu + "cevap resmi değil" uyarısı.
 function buildKaynakNotuHtml(q) {
   if (!q.kaynak) return '';
-  const k = q.kaynak;
-  const iyi = k.durum === 'birebir' || k.durum === 'onarildi';
-  const orta = k.durum === 'metin_farkli';
-  const ikon = iyi ? '✅' : (orta ? '🟡' : '⚠️');
-  const renk = iyi ? 'var(--green)' : (orta ? 'var(--gold)' : 'var(--red)');
-  const kaynak = k.pdf_no ? ` <span style="opacity:.8;">(DIHK ${k.baski}, Bölüm ${esc(k.pdf_no.replace('.', ' • Soru '))})</span>` : '';
-  const puan = k.resmi_puan ? ` Resmi puan: ${k.resmi_puan}.` : '';
-  return `
-    <div style="margin:10px 0;padding:9px 12px;border-radius:9px;border:1px solid ${renk};background:color-mix(in srgb, var(--muted) 6%, transparent);font-size:12.5px;line-height:1.5;">
-      <div style="color:${renk};font-weight:700;">${ikon} ${esc(k.not)}${esc(puan)}${kaynak}</div>
-      ${k.uyari ? `<div style="color:var(--gold);font-weight:700;margin-top:3px;">⚠️ ${esc(k.uyari)}</div>` : ''}
-      <div style="color:var(--muted);margin-top:3px;">ℹ️ İşaretli cevap resmi değildir: DIHK yalnız soruları yayımlar, cevap anahtarı yayımlamaz.</div>
-    </div>
-  `;
+  const k = q.kaynak, iyi = k.durum === 'birebir' || k.durum === 'onarildi';
+  const yer = k.pdf_no ? ` (DIHK ${k.baski}, Bölüm ${k.pdf_no.replace('.', ', soru ')})` : '';
+  return `<details class="kaynak"${iyi && !k.uyari ? '' : ' open'}><summary>Kaynak: cevap resmî değildir</summary>
+    <p>${esc(k.not)}${k.resmi_puan ? ` Resmî puan: ${esc(k.resmi_puan)}.` : ''}${esc(yer)}</p>${k.uyari ? `<p><b>${esc(k.uyari)}</b></p>` : ''}<p>DIHK yalnız soruları yayımlar, cevap anahtarı yayımlamaz.</p></details>`;
 }
 
 function buildGermanReferenceHtml(q, showCorrectness) {
-  if (!q.question_de && (!q.answers_de || !q.answers_de.length)) return '';
   const opts = q.answers_de || [];
-  return `
-    <div class="de-reference-box">
-      <div class="de-reference-head">
-        <span>🇩🇪 ALMANCA ORİJİNAL ŞIKLAR & AÇIKLAMA (${esc(q.theme_de || 'TÜV Katalog')})</span>
-      </div>
-      ${opts.length ? `
-        <ul class="de-options-ul">
-          ${opts.map(o => `
-            <li class="${showCorrectness && o.is_correct ? 'de-corr' : ''}">
-              <b>${esc(o.letter)}:</b> ${o.text ? esc(o.text) : (o.img ? '(levha / resim)' : '')}
-              ${showCorrectness && o.is_correct ? ' <b style="color:var(--green);">✓ (Richtig)</b>' : ''}
-            </li>
-          `).join('')}
-        </ul>
-      ` : ''}
-      ${showCorrectness && q.comment_de ? `
-        <div class="de-comment">
-          <b>💡 ${q.kaynak ? 'Kaynak Notu (DE)' : 'Resmi Açıklama (DE)'}:</b> ${esc(q.comment_de)}
-        </div>
-      ` : ''}
-    </div>
-  `;
+  if (!opts.length && !(showCorrectness && q.comment_de)) return '';
+  return `<div class="almanca" lang="de">${opts.length ? `<ul>${opts.map(o => `<li class="${showCorrectness && o.is_correct ? 'iyi' : ''}"><b>${esc(o.letter)}</b>${o.text ? esc(o.text) : (o.img ? '<span lang="tr">(resim)</span>' : '')}</li>`).join('')}</ul>` : ''}${showCorrectness && q.comment_de ? `<p>${esc(q.comment_de)}</p>` : ''}</div>`;
 }
 
 function toggleStudyChoice(key) {
   if (studyRevealed) return;
-  if (studySelectedChoices.has(key)) studySelectedChoices.delete(key);
-  else studySelectedChoices.add(key);
-  renderStudyQuestion();
+  const sec = !studySelectedChoices.has(key);
+  if (sec) studySelectedChoices.add(key); else studySelectedChoices.delete(key);
+  // Soruyu baştan çizmeden yalnız şıkkı güncelle: video başa sarmasın, odak kaybolmasın
+  const el = document.querySelector(`#study-question-container .sik[data-key="${key}"]`);
+  if (el) { el.classList.toggle('sec', sec); el.setAttribute('aria-checked', sec); }
+  kontrolDurumu();
 }
 
 function pressStudyNumpad(key) {
@@ -1058,13 +956,11 @@ function pressStudyNumpad(key) {
   const idx = studyActiveNumIdx || 0;
   let cur = String(studyNumberValues[idx] || '');
   if (key === '⌫') cur = cur.slice(0, -1);
-  else if (key === ',') {
-    if (!cur.includes(',')) cur += ',';
-  } else {
-    cur += key;
-  }
+  else if (key === ',') { if (!cur.includes(',')) cur += ','; }
+  else cur += key;
   studyNumberValues[idx] = cur;
-  renderStudyQuestion();
+  const el = document.getElementById('study-num-input-' + idx); if (el) el.value = cur;
+  kontrolDurumu();
 }
 
 function checkStudyAnswer() {
@@ -1103,33 +999,16 @@ function checkStudyAnswer() {
   gunlukSay();
   renderStudyQuestion();
   renderStudySidebarList();
-  const kutu = document.getElementById('study-sonuc');
-  if (kutu) kutu.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  document.getElementById('soru-panel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 // 1) Hızlı geri bildirim: kontrol sonrası sorunun üstünde büyük, renkli sonuç
 function tekrarNotuHtml(t) {
   if (!t) return '';
-  if (t.bakildi) return `<small class="tekrar-not">👁️ Cevaba baktığın için ilerlemeye sayılmadı; bu soru ${tekrarMetni(t.tekrar)} yeniden sorulacak.</small>`;
-  if (t.erken) return `<small class="tekrar-not">⏳ Tekrar zamanı gelmeden çözdün; aşama ilerlemedi. Sıradaki tekrar: ${tekrarMetni(t.tekrar)}.</small>`;
-  if (t.sayildi) return `<small class="tekrar-not">🔁 ${t.asama >= 3 ? 'Öğrenildi (3/3)! ' : `Aşama ${t.asama}/3. `}Sıradaki tekrar: ${tekrarMetni(t.tekrar)}.</small>`;
-  return `<small class="tekrar-not">🔁 Bu soru bugün yeniden tekrar listende.</small>`;
-}
-function studySonucHtml(q) {
-  if (!studyRevealed || !studySonuc) return '';
-  const s = studySonuc;
-  if (s.dogru) {
-    return `<div id="study-sonuc" class="sonuc-kutu sonuc-dogru" role="status">✅ Doğru!<small>${s.sayi ? 'Cevabın doğru.' : (s.toplamDogru > 1 ? `${s.toplamDogru} doğru şıkkın hepsini buldun.` : 'Doğru şıkkı buldun.')}</small>${tekrarNotuHtml(s.tekrar)}</div>`;
-  }
-  let neden = '';
-  if (s.sayi) neden = `Doğru cevap: ${esc(sayiCevabi(q))}`;
-  else {
-    const parca = [];
-    if (s.eksik) parca.push(`${s.eksik} doğru şıkkı kaçırdın`);
-    if (s.fazla) parca.push(`${s.fazla} yanlış şıkkı işaretledin`);
-    neden = parca.join(', ') + '.' + (s.toplamDogru > 1 ? ` Bu soruda ${s.toplamDogru} doğru şık vardı; hepsini işaretlemelisin.` : '');
-  }
-  return `<div id="study-sonuc" class="sonuc-kutu sonuc-yanlis" role="status">❌ Yanlış<small>${neden}</small>${tekrarNotuHtml(s.tekrar)}</div>`;
+  if (t.bakildi) return `Cevaba baktığın için sayılmadı; ${tekrarMetni(t.tekrar)} yeniden sorulacak.`;
+  if (t.erken) return `Tekrar zamanı gelmemişti, aşama ilerlemedi. Sıradaki tekrar: ${tekrarMetni(t.tekrar)}.`;
+  if (t.sayildi) return `${t.asama >= 3 ? 'Öğrenildi (3/3).' : `Aşama ${t.asama}/3.`} Sıradaki tekrar: ${tekrarMetni(t.tekrar)}.`;
+  return 'Bugünkü tekrar listene eklendi.';
 }
 
 // 5) Günlük hedef ve çalışma serisi
@@ -1178,7 +1057,7 @@ function calismaSerisi() {
 function gunlukHedefSec(n) {
   state.gunlukHedef = n;
   saveProgress();
-  renderDashUst();
+  gorunumuTazele();
 }
 
 // 4) Kaldığın yerden devam: son çalışılan soru ve filtreler
@@ -1217,61 +1096,14 @@ function kaldiginYerdenDevam() {
 }
 
 function renderDashUst() {
-  const kap = document.getElementById('dash-ust');
+  const kap = document.getElementById('dash-icerik');
   if (!kap) return;
-  const k = sonKonumOku();
-  const q = k && DB.find(x => x.code === k.code);
-  const sinifAd = { ALL: 'Tüm sorular', Grundstoff: 'Grundstoff', 'Klasse B': 'Klasse B', 'Klasse C': 'Klasse C', 'Klasse CE': 'Klasse CE', 'Kod 95': 'Kod 95' };
-  const devam = q ? `
-    <div class="dash-kart dash-devam">
-      <span class="dash-etiket">Kaldığın yerden devam</span>
-      <strong>${esc(sinifAd[k.sinif] || k.sinif)} · Soru ${k.sira} / ${k.toplam}</strong>
-      <span class="dash-soluk">${esc((q.question_tr || '').slice(0, 90))}${(q.question_tr || '').length > 90 ? '…' : ''}</span>
-      <button class="btn btn-primary ada" onclick="kaldiginYerdenDevam()">Devam et<span class="ok" aria-hidden="true">↗</span></button>
-    </div>` : `
-    <div class="dash-kart dash-devam">
-      <span class="dash-etiket">Başla</span>
-      <strong>İlk sorudan başla</strong>
-      <span class="dash-soluk">Çalıştıkça burada kaldığın soru görünecek.</span>
-      <button class="btn btn-primary ada" onclick="switchView('study')">Soru çalış<span class="ok" aria-hidden="true">↗</span></button>
-    </div>`;
-  const simdi = new Date(), saat = simdi.getHours();
-  const tarihEl = document.getElementById('dash-tarih'), selamEl = document.getElementById('dash-selam-yazi');
-  if (tarihEl) tarihEl.textContent = simdi.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
-  if (selamEl) selamEl.textContent = saat < 5 ? 'İyi geceler' : saat < 11 ? 'Günaydın' : saat < 17 ? 'İyi günler' : saat < 22 ? 'İyi akşamlar' : 'İyi geceler';
-  const hedef = state.gunlukHedef || 30;
-  const bugun = gunlukDeger(bugunAnahtar());
-  const seri = calismaSerisi();
-  const yuzde = Math.min(100, Math.round(bugun / hedef * 100));
-  const hedefDugmeleri = [10, 20, 30, 50].map(n =>
-    `<button class="hedef-btn${n === hedef ? ' secili' : ''}" onclick="gunlukHedefSec(${n})" aria-pressed="${n === hedef}">${n}</button>`).join('');
-  const yarim = sinavSuruyor() ? null : sinavKaydiOku();
-  const sinavKart = yarim ? `
-    <div class="dash-kart dash-devam dash-sinav-yarim">
-      <span class="dash-etiket">Yarım kalan sınav</span>
-      <strong>${sinavOzetMetni(yarim)}</strong>
-      <button class="btn btn-primary ada" onclick="sinavDevamEt()">Sınava dön<span class="ok" aria-hidden="true">↗</span></button>
-    </div>` : '';
-  const tekrarSayi = bugunTekrarSayisi();
-  const tekrarKart = tekrarSayi > 0 ? `
-    <div class="dash-kart dash-tekrar">
-      <span class="dash-etiket">Bugünkü tekrar</span>
-      <strong>🔁 Tekrar zamanı gelen ${tekrarSayi.toLocaleString('tr-TR')} soru var</strong>
-      <span class="dash-soluk">Yanlış yaptıkların ve tekrar günü gelenler. Unutmadan pekiştir.</span>
-      <button class="btn btn-primary ada" onclick="openTodayReview()">Tekrar et<span class="ok" aria-hidden="true">↗</span></button>
-    </div>` : '';
-  kap.innerHTML = sinavKart + tekrarKart + devam + `
-    <div class="dash-kart dash-hedef">
-      <div class="hedef-ust">
-        <div class="halka" style="--p:${yuzde}" role="img" aria-label="Bugünkü hedefin yüzde ${yuzde} kadarı tamam"><span>${yuzde}%</span></div>
-        <div class="hedef-yazi">
-          <span class="dash-etiket">Bugünkü hedef</span>
-          <strong>${bugun} / ${hedef} soru${bugun >= hedef ? ' · tamam 🎉' : ''}</strong>
-          <span class="seri-rozet">🔥 ${seri} gün seri</span>
-        </div>
-      </div>
-      <div class="dash-satir"><span class="dash-soluk">Günlük hedef</span><span class="hedef-grup">${hedefDugmeleri}</span></div>
-    </div>`;
+  const h = suzgecHavuzu(sinavSuzgeci()), d = devamBilgisi(), resim = soruResmi(d.q);
+  const suren = sinavSuruyor(), yarim = suren ? null : sinavKaydiOku();
+  const sinavKart = suren || yarim ? `<section class="kutu yarim"><div><h2>Yarım kalan sınavın var</h2><p>${suren ? 'Süre durdu, kaldığın sorudan devam edersin.' : sinavOzetMetni(yarim)}</p></div><button type="button" class="btn btn-primary" onclick="sinavDevamEt()">Sınava dön</button></section>` : '';
+  kap.innerHTML = `${sinavKart}<div class="kol"><button type="button" class="devam${resim ? '' : ' yazili'}" onclick="${d.ac}">${resim ? `<img src="media/${esc(resim)}" alt="" />` : `<q>${esc(d.q.question_tr)}</q>`}<span><b>${esc(konuKisa(d.q))}</b><small>${esc(d.alt)}</small></span><em>${d.ilk ? 'Başla' : 'Devam et'}</em></button>${haftaHtml('Bugün')}</div>
+    <div class="kol">${sinifSeciciHtml()}${hazirlikHtml()}<section class="kutu satirlar">${konuGruplari().map(([g, ad]) => konuSatiri(ad, g)).join('')}</section>
+    <div class="uc">${karoHtml('tekrar', h.filter(q => tekrarZamaniGeldi(q.code)).length, 'Tekrar', "listeAc('due')")}${karoHtml('hata', h.filter(q => getLeitnerBox(q.code) === 'wrong').length, 'Hatalarım', "listeAc('wrong')", 'kirmizi')}${karoHtml('sayi', sayiKodlari(sayiGruplari(aktifSinif)).length, 'Sayılar', `sayiBolumuAc('${aktifSinif}')`)}</div></div>`;
 }
 
 // ── Açık / koyu tema (v23) ── seçim cihazda saklanır; seçim yoksa cihazın ayarı geçerli
@@ -1281,22 +1113,17 @@ function etkinTema() {
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'koyu' : 'acik';
 }
 function temaDugmesiGuncelle() {
-  const koyu = etkinTema() === 'koyu';
+  const koyu = etkinTema() === 'koyu', secim = document.documentElement.dataset.tema || '';
   const btn = document.getElementById('tema-btn');
   if (btn) {
-    btn.textContent = koyu ? '☀️' : '🌙';
+    btn.innerHTML = ikon(koyu ? 'gunes' : 'ay');
     btn.setAttribute('aria-label', koyu ? 'Açık temaya geç' : 'Koyu temaya geç');
   }
-  if (document.documentElement.dataset.tema) {
-    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', koyu ? '#0b1020' : '#dfe9f6'));
-  }
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m =>
+    m.setAttribute('content', (secim ? koyu : /dark/.test(m.media)) ? '#0f1115' : '#f4f5f8'));
+  document.querySelectorAll('[data-tema-sec]').forEach(b => { const on = b.dataset.temaSec === secim; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
-function temaDegistir() {
-  const yeni = etkinTema() === 'koyu' ? 'acik' : 'koyu';
-  document.documentElement.dataset.tema = yeni;
-  try { localStorage.setItem('FAHRSCHULE_TEMA', yeni); } catch (_) {}
-  temaDugmesiGuncelle();
-}
+function temaDegistir() { temaSec(etkinTema() === 'koyu' ? 'acik' : 'koyu'); }
 if (window.matchMedia) {
   try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', temaDugmesiGuncelle); } catch (_) {}
 }
@@ -1416,19 +1243,8 @@ function evaluateChoiceQuestion(q, selectedSet) {
 }
 
 // ── Official TÜV / DEKRA & IHK Exam Simulation Engine ────────────────────
-function selectExamMode(mode) {
-  selectedExamMode = mode;
-  document.querySelectorAll('.exam-mode-option').forEach(el => {
-    el.classList.toggle('selected', el.dataset.mode === mode);
-  });
-}
+function selectExamMode(mode) { selectedExamMode = mode; }
 
-function quickStartExam(mode) {
-  if (!yeniSinavOnayi()) { switchView('exam'); return; }
-  switchView('exam');
-  selectExamMode(mode);
-  startSelectedExam(false);
-}
 
 function startSelectedExam(smartWeighted = false, onayli = false) {
   if (!onayli && !yeniSinavOnayi()) return;
@@ -1547,8 +1363,8 @@ function launchExamStage(clsKey, isCombo, smartWeighted = false) {
   document.getElementById('exam-result-view').style.display = 'none';
   document.getElementById('exam-active-view').style.display = 'block';
 
-  const stagePrefix = isCombo ? `[Kombo Oturum ${comboCurrentStageIdx + 1}/3] ` : (smartWeighted ? '[🧠 Zeki Sınav] ' : '');
-  document.getElementById('exam-stage-title').textContent = `${stagePrefix}${cfg.title} — ${examQuestions.length} Soru`;
+  const stagePrefix = isCombo ? `${comboCurrentStageIdx + 1}. sınav, ` : (smartWeighted ? 'Eksiklerine göre, ' : '');
+  document.getElementById('exam-stage-title').textContent = `${stagePrefix}${cfg.title} `;
 
   startExamTimer(cfg.isIHK ? 90 * 60 : 45 * 60);
   renderExamQuestion();
@@ -1571,10 +1387,10 @@ function startMistakesExam(onayli = false) {
   );
 
   let combined = [...sampleRandom(wrongPool, wrongPool.length), ...sampleRandom(starredPool, starredPool.length)];
-  let modeLabel = '⚡ Hatalarım & Favorilerim İntikam Sınavı';
+  let modeLabel = 'Hatalarımdan sınav';
   if (combined.length < 15) {
     combined = [...combined, ...sampleRandom(trapPool, 20 - combined.length)];
-    modeLabel = '⚡ Hatalarım + 🛑 Tuzak Sorular Özel Sınavı';
+    modeLabel = 'Hatalarımdan ve tuzak sorulardan sınav';
   } else {
     combined = combined.slice(0, 30);
   }
@@ -1600,7 +1416,7 @@ function startMistakesExam(onayli = false) {
   document.getElementById('exam-setup-view').style.display = 'none';
   document.getElementById('exam-result-view').style.display = 'none';
   document.getElementById('exam-active-view').style.display = 'block';
-  document.getElementById('exam-stage-title').textContent = `${modeLabel} — ${examQuestions.length} Soru`;
+  document.getElementById('exam-stage-title').textContent = `${modeLabel} `;
 
   startExamTimer(30 * 60);
   renderExamQuestion();
@@ -1636,7 +1452,7 @@ function updateExamTimerDisplay() {
     if (sonDakikalar && !sinavSonDakikaUyarildi && examQuestions.length) {
       sinavSonDakikaUyarildi = true;
       const kalan = examQuestions.length - examQuestions.filter(isExamQuestionAnswered).length;
-      kisaBildirim(`⏰ Son 5 dakika! ${kalan > 0 ? kalan + ' soru cevaplanmadı.' : 'Tüm sorular cevaplandı.'}`);
+      kisaBildirim(`Son 5 dakika! ${kalan > 0 ? kalan + ' soru cevaplanmadı.' : 'Tüm sorular cevaplandı.'}`);
     }
   }
 }
@@ -1701,7 +1517,7 @@ function videoAcilmadi(kaynak) {
   const kutu = document.createElement('div');
   kutu.className = 'video-hata';
   kutu.setAttribute('role', 'alert');
-  kutu.innerHTML = '⚠️ Video açılamadı. Bağlantını kontrol edip yeniden dene. Sorun sürerse sayfayı normal yenile (Ctrl+Shift+R değil). '
+  kutu.innerHTML = 'Video açılamadı. Bağlantını kontrol edip yeniden dene. Sorun sürerse sayfayı normal yenile (Ctrl+Shift+R değil). '
     + '<button class="btn btn-outline" type="button">Yeniden dene</button>';
   kutu.querySelector('button').onclick = () => { kutu.remove(); video.load(); };
   video.after(kutu);
@@ -1719,153 +1535,45 @@ function renderExamQuestion() {
   if (!q) return;
   document.documentElement.classList.add('sinav-acik');
   sinavKaydet();
-
-  const answeredTotal = examQuestions.filter(isExamQuestionAnswered).length;
-  document.getElementById('exam-progress-sub').textContent =
-    `Soru ${examIdx + 1} / ${examQuestions.length} • Cevaplanan: ${answeredTotal} / ${examQuestions.length}`;
-
-  const showDE = state.alwaysShowDE || examLocalShowDE;
-  const isFlagged = examFlags.has(q.code);
-  const reqNumCount = (Array.isArray(q.number_inputs) && q.number_inputs.length) ? q.number_inputs.length : 1;
-  const savedAns = examAnswers.get(q.code) || { selected: new Set(), numberVals: Array(reqNumCount).fill('') };
-
-  const hasVideo = Array.isArray(q.media?.videos) && q.media.videos.length > 0;
-  const vState = examVideoState.get(q.code) || { plays: 0, unlockedOptions: false };
-
-  let mediaAndAnswerHtml = '';
-
-  if (hasVideo && !vState.unlockedOptions) {
-    const vidFile = q.media.videos[0];
-    const posterFile = (q.media.posters && q.media.posters[0]) || (q.media.images && q.media.images[0]) || '';
-    const remainingPlays = Math.max(0, 5 - vState.plays);
-
-    mediaAndAnswerHtml = `
-      <div class="tuv-video-gate">
-        <div class="tuv-video-topbar">
-          <span>🎬 <b>Resmi TÜV Video Kuralı:</b> Videoyu en fazla 5 kez izleyebilirsin. Şıkları açtığında video kapanır.</span>
-          <span class="tuv-play-counter">Kalan İzleme Hakkı: ${remainingPlays} / 5</span>
-        </div>
-
-        <video id="tuv-exam-video-el" preload="metadata" playsinline muted ${posterFile ? `poster="media/${esc(posterFile)}"` : ''}
-          style="width:100%;max-width:680px;max-height:360px;border-radius:10px;background: var(--media-bg);">
-          <source src="media/${esc(vidFile)}" type="video/mp4" onerror="videoAcilmadi(this)" />
-        </video>
-
-        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;">
-          <button class="btn btn-primary" ${remainingPlays <= 0 ? 'disabled' : ''} onclick="playExamVideo('${esc(q.code)}')">
-            ▶️ Videoyu Başlat (${vState.plays}/5 İzlendi)
-          </button>
-          <button class="btn btn-gold" ${vState.plays < 1 ? 'disabled title="Önce videoyu en az 1 kez başlatmalısın"' : ''}
-            onclick="unlockExamVideoOptions('${esc(q.code)}')">
-            📝 Soruya ve Şıklara Geç (Videoyu Kapat) →
-          </button>
-        </div>
-      </div>
-    `;
+  const showDE = state.alwaysShowDE || examLocalShowDE, isaretli = examFlags.has(q.code), kod = esc(q.code);
+  const kutu = (Array.isArray(q.number_inputs) && q.number_inputs.length) || 1;
+  const cevap = examAnswers.get(q.code) || { selected: new Set(), numberVals: Array(kutu).fill('') };
+  const video = (q.media?.videos || [])[0], v = examVideoState.get(q.code) || { plays: 0, unlockedOptions: false };
+  const son = examIdx >= examQuestions.length - 1;
+  const alt = `<div class="alt-panel"><div class="iki-d"><button type="button" class="btn btn-outline" onclick="stepExamQuestion(-1)" ${examIdx ? '' : 'disabled'}>Önceki</button>${son ? '<button type="button" class="btn btn-primary dugme" onclick="confirmFinishExam()">Sınavı bitir</button>' : '<button type="button" class="btn btn-primary dugme" onclick="stepExamQuestion(1)">Sonraki</button>'}</div></div>`;
+  const isaret = `<button type="button" class="${isaretli ? 'on' : ''}" aria-pressed="${isaretli}" onclick="toggleExamFlag('${kod}')">${ikon('bayrak')}Sonra bak</button>`;
+  const govde = document.getElementById('exam-question-body');
+  if (video && !v.unlockedOptions) {
+    // Resmî kural: video en fazla 5 kez izlenir; soru metni ve şıklar açılınca video kapanır
+    const poster = (q.media.posters || [])[0] || (q.media.images || [])[0] || '', hak = Math.max(0, 5 - v.plays);
+    govde.innerHTML = `<div class="soru"><div class="resim"><video id="tuv-exam-video-el" preload="metadata" playsinline muted ${poster ? `poster="media/${esc(poster)}"` : ''}><source src="media/${esc(video)}" type="video/mp4" onerror="videoAcilmadi(this)" /></video></div>
+      <div class="govde"><h1>Önce videoyu izle</h1><div class="arac"><span>${q.points} puan</span>${isaret}</div><p class="soru-ek">En fazla 5 kez izleyebilirsin; ${hak} hakkın kaldı. Soruyu açınca video kapanır.</p>
+      <div class="video-d"><button type="button" class="btn ${v.plays ? 'btn-outline' : 'btn-primary'}" ${hak ? '' : 'disabled'} onclick="playExamVideo('${kod}')">${v.plays ? 'Yeniden izle' : 'Videoyu başlat'}</button><button type="button" class="btn ${v.plays ? 'btn-primary' : 'btn-outline'}" ${v.plays ? '' : 'disabled'} onclick="unlockExamVideoOptions('${kod}')">Soruyu aç</button></div></div>${alt}</div>`;
   } else {
-    let answerHtml = '';
-    if (q.type === 'number') {
-      const inputs = (Array.isArray(q.number_inputs) && q.number_inputs.length) ? q.number_inputs : [{}];
-      const vals = Array.isArray(savedAns.numberVals) ? savedAns.numberVals : Array(inputs.length).fill('');
-
-      const linesHtml = inputs.map((inp, idx) => {
-        const before = inp.label_before || inp.label || '';
-        const after = inp.label_after || inp.unit || '';
-        const v = vals[idx] ?? '';
-        const isFocused = examActiveNumIdx === idx;
-        return `
-          <div class="number-input-line">
-            ${before ? `<span style="font-size:13px;color:var(--muted);">${esc(before)}</span>` : ''}
-            <input id="exam-num-input-${idx}" type="text" inputmode="decimal"
-              class="num-field" style="${isFocused && inputs.length > 1 ? 'border-color:var(--primary);' : ''}"
-              value="${esc(v)}" placeholder="?"
-              onfocus="examActiveNumIdx = ${idx}"
-              oninput="examActiveNumIdx = ${idx}; setExamNumberAnswer('${esc(q.code)}', ${idx}, this.value)" />
-            ${after ? `<span style="font-size:13px;color:var(--muted);">${esc(after)}</span>` : ''}
-          </div>
-        `;
-      }).join('');
-
-      answerHtml = `
-        <div class="number-answer-box">
-          ${linesHtml}
-          <div class="numpad-grid">
-            ${['1','2','3','4','5','6','7','8','9','0',',','⌫'].map(k =>
-              `<button class="numpad-key" onclick="pressExamNumpad('${esc(q.code)}', '${k}')">${k}</button>`
-            ).join('')}
-          </div>
-        </div>
-      `;
-    } else {
-      const answers = examOptionOrder.get(q.code) || q.answers_tr || [];
-      answerHtml = cokDogruNotuHtml(q) + '<div class="options-list">';
-      answers.forEach((a, displayIdx) => {
-        const key = String(a.num != null ? a.num : displayIdx + 1);
-        const displayLabel = String.fromCharCode(65 + displayIdx);
-        const isSel = savedAns.selected && savedAns.selected.has(key);
-        answerHtml += `
-          <div class="option-row ${isSel ? 'selected' : ''}" onclick="toggleExamChoice('${esc(q.code)}', '${key}')">
-            <div class="option-check">${isSel ? '✓' : displayLabel}</div>
-            <div class="option-content">
-              ${sikResmiHtml(a)}${a.text ? `<div class="option-tr">${esc(a.text)}</div>` : ''}${sadeSikHtml(a)}
-            </div>
-          </div>
-        `;
-      });
-      answerHtml += '</div>';
-    }
-
-    const endImg = (q.media?.images && q.media.images[0]) || (q.media?.posters && q.media.posters[0]) || '';
-    const mediaPart = hasVideo
-      ? `<div class="q-media-box">
-           ${endImg ? `<img src="media/${esc(endImg)}" alt="Video Son Kare" onclick="openLightbox('media/${esc(endImg)}')" />` : ''}
-           <div style="width:100%;padding:8px 12px;border-radius:8px;background:color-mix(in srgb, var(--primary) 10%, transparent);border:1px solid var(--border);font-size:12px;color:var(--accent-ink);text-align:center;">
-             🎬 Video izlendi (${vState.plays}/5) ve son kare (_ende) sabitlendi.
-           </div>
-         </div>`
-      : buildMediaHtml(q);
-
-    mediaAndAnswerHtml = `
-      <div class="q-title-tr">${esc(q.question_tr)}</div>
-      ${sadeSoruHtml(q)}
-      ${showDE && q.question_de ? `<div class="q-title-de">🇩🇪 ${esc(q.question_de)}</div>` : ''}
-      ${q.pretext_tr ? `<div class="q-pretext">${esc(q.pretext_tr)}</div>` : ''}
-      ${mediaPart}
-      ${answerHtml}
-      ${showDE ? buildGermanReferenceHtml(q, false) : ''}
-    `;
+    const sonKare = video ? soruResmi(q) : '';
+    const medya = video ? (sonKare ? buildMediaHtml({ media: { images: [sonKare] } }) : '') : buildMediaHtml(q);
+    const cevapHtml = q.type === 'number'
+      ? sayiGirisHtml(q, Array.isArray(cevap.numberVals) ? cevap.numberVals : [], { onek: 'exam', aktif: 'examActiveNumIdx', yaz: i => `setExamNumberAnswer('${kod}', ${i}, this.value)`, tus: k => `pressExamNumpad('${kod}', '${k}')` })
+      : `<div class="siklar">${(examOptionOrder.get(q.code) || q.answers_tr || []).map((a, i) => {
+          const key = String(a.num != null ? a.num : i + 1), sec = !!(cevap.selected && cevap.selected.has(key));
+          return sikHtml(a, i, { key, secili: sec, sinif: sec ? 'sec' : '', tikla: `toggleExamChoice('${kod}', '${key}')` });
+        }).join('')}</div>`;
+    govde.innerHTML = `<div class="soru${medya ? '' : ' resimsiz'}">${medya}<div class="govde">${soruMetniHtml(q, showDE)}
+      <div class="arac"><span>${puanMetni(q)}</span>${isaret}<button type="button" class="${showDE ? 'on' : ''}" aria-pressed="${showDE}" onclick="examLocalShowDE = !examLocalShowDE; renderExamQuestion()">Almanca</button><button type="button" class="ikon" onclick="speakCurrentQuestion()" aria-label="Sesli oku">${ikon('ses')}</button></div>
+      ${cevapHtml}${showDE ? buildGermanReferenceHtml(q, false) : ''}</div>${alt}</div>`;
   }
-
-  const body = document.getElementById('exam-question-body');
-  body.innerHTML = `
-    <div class="q-toolbar">
-      <div class="q-meta-tags">
-        <span class="q-tag">Soru ${examIdx + 1}</span>
-        <span class="q-tag">${esc(q.code)}</span>
-        <span class="q-tag cat">${esc(q.category)}</span>
-        <span class="q-tag ${q.points === 5 ? 'pts-5' : ''}">${q.points} Puan</span>
-      </div>
-      <div class="q-tool-btns">
-        <button class="tool-btn ${showDE ? 'active-de' : ''}" onclick="examLocalShowDE = !examLocalShowDE; renderExamQuestion();">
-          🇩🇪 ${showDE ? 'Almancayı Gizle' : 'Almancasını Göster'}
-        </button>
-        <button class="tool-btn ${isFlagged ? 'active-star' : ''}" onclick="toggleExamFlag('${esc(q.code)}')">
-          ${isFlagged ? '🚩 İşaretlendi' : '🏳️ Sonra Bak'}
-        </button>
-      </div>
-    </div>
-    ${mediaAndAnswerHtml}
-  `;
-
-  renderExamPills();
+  examIlerlemeYaz();
 }
 
 function toggleExamChoice(code, key) {
   const cur = examAnswers.get(code) || { selected: new Set(), numberVals: [''] };
-  if (cur.selected.has(key)) cur.selected.delete(key);
-  else cur.selected.add(key);
+  const sec = !cur.selected.has(key);
+  if (sec) cur.selected.add(key); else cur.selected.delete(key);
   examAnswers.set(code, cur);
-  renderExamQuestion();
+  const el = document.querySelector(`#exam-question-body .sik[data-key="${key}"]`);
+  if (el) { el.classList.toggle('sec', sec); el.setAttribute('aria-checked', sec); }
+  sinavKaydet();
+  examIlerlemeYaz();
 }
 
 function setExamNumberAnswer(code, boxIdx, val) {
@@ -1880,21 +1588,14 @@ function setExamNumberAnswer(code, boxIdx, val) {
 }
 
 function pressExamNumpad(code, key) {
-  const q = examQuestions[examIdx];
-  const reqCount = (q && Array.isArray(q.number_inputs) && q.number_inputs.length) ? q.number_inputs.length : 1;
-  const cur = examAnswers.get(code) || { selected: new Set(), numberVals: Array(reqCount).fill('') };
-  if (!Array.isArray(cur.numberVals)) cur.numberVals = Array(reqCount).fill('');
-  const boxIdx = Math.min(examActiveNumIdx || 0, reqCount - 1);
-  let v = String(cur.numberVals[boxIdx] || '');
+  const idx = examActiveNumIdx || 0, el = document.getElementById('exam-num-input-' + idx);
+  if (!el) return;
+  let v = el.value;
   if (key === '⌫') v = v.slice(0, -1);
-  else if (key === ',') {
-    if (!v.includes(',')) v += ',';
-  } else {
-    v += key;
-  }
-  cur.numberVals[boxIdx] = v;
-  examAnswers.set(code, cur);
-  renderExamQuestion();
+  else if (key === ',') { if (!v.includes(',')) v += ','; }
+  else v += key;
+  el.value = v;
+  setExamNumberAnswer(code, idx, v);
 }
 
 function toggleExamFlag(code) {
@@ -1909,6 +1610,7 @@ function stepExamQuestion(dir) {
     examIdx = next;
     examActiveNumIdx = 0;
     renderExamQuestion();
+    window.scrollTo({ top: 0 });
   }
 }
 
@@ -1916,21 +1618,10 @@ function renderExamPills() {
   sinavIlerlemeGuncelle();
   const grid = document.getElementById('exam-pills-grid');
   if (!grid) return;
-  grid.innerHTML = '';
-  examQuestions.forEach((q, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'tuv-q-pill';
-    if (i === examIdx) btn.classList.add('current');
-    else if (examFlags.has(q.code)) btn.classList.add('flagged');
-    else if (isExamQuestionAnswered(q)) btn.classList.add('answered');
-    btn.textContent = i + 1;
-    btn.onclick = () => {
-      examIdx = i;
-      examActiveNumIdx = 0;
-      renderExamQuestion();
-    };
-    grid.appendChild(btn);
-  });
+  grid.innerHTML = examQuestions.map((q, i) => {
+    const cevapli = isExamQuestionAnswered(q), isaretli = examFlags.has(q.code);
+    return `<button type="button" class="tuv-q-pill${i === examIdx ? ' current' : ''}${cevapli ? ' answered' : ''}${isaretli ? ' flagged' : ''}" aria-label="Soru ${i + 1}${cevapli ? ', cevaplandı' : ''}${isaretli ? ', sonra bak' : ''}" onclick="examIdx = ${i}; examActiveNumIdx = 0; renderExamQuestion(); window.scrollTo({ top: 0 })">${i + 1}</button>`;
+  }).join('');
 }
 
 function confirmFinishExam() {
@@ -2018,96 +1709,31 @@ function renderExamResult(res) {
   document.getElementById('exam-active-view').style.display = 'none';
   const resView = document.getElementById('exam-result-view');
   resView.style.display = 'block';
-
-  let failReason = res.isIHK
-    ? `Tebrikler! Resmi IHK BKrFQG kurallarına göre %50 barajını (${res.ihkPassThreshold} puan) aşarak ${res.earnedPoints} puanla Kod 95 sınavını geçtin!`
-    : 'Tebrikler! Resmi TÜV / DEKRA kurallarına göre sınavı başarıyla geçtin.';
+  let neden = res.isIHK
+    ? `Geçmek için ${res.ihkPassThreshold} puan yetiyordu, sen ${res.earnedPoints} puan aldın.`
+    : `${res.wrongPoints} hata puanın var, sınır 10.`;
   if (!res.passed) {
-    if (res.isIHK) {
-      failReason = `⚠️ IHK Kod 95 sınavını geçmek için en az %50 (${res.ihkPassThreshold} puan) gerekiyor. Senin puanın: ${res.earnedPoints} / ${res.totalPointsPossible}.`;
-    } else if (res.fivePtWrong >= 2 && res.wrongPoints <= 10) {
-      failReason = '⚠️ DİKKAT: Toplam hata puanın 10\'u geçmese bile 5 puanlık 2 soruyu yanlış yaptığın için resmi kural gereği kaldın!';
-    } else if (res.fivePtWrong >= 2) {
-      failReason = `⚠️ Hem 10 hata puanı sınırını aştın (${res.wrongPoints} puan) hem de 5 puanlık ${res.fivePtWrong} soruyu yanlış yaptın.`;
-    } else {
-      failReason = `⚠️ Toplam hata puanın (${res.wrongPoints} puan), maksimum sınır olan 10 hata puanını aştı.`;
-    }
+    if (res.isIHK) neden = `Geçmek için en az ${res.ihkPassThreshold} puan gerekiyordu, sen ${res.earnedPoints} puan aldın.`;
+    else if (res.fivePtWrong >= 2 && res.wrongPoints <= 10) neden = `Hata puanın ${res.wrongPoints}, sınırı aşmadın. Ama 5 puanlık ${res.fivePtWrong} soruyu yanlış yapan kalır.`;
+    else if (res.fivePtWrong >= 2) neden = `Hata puanın ${res.wrongPoints}, sınır 10. 5 puanlık ${res.fivePtWrong} soruyu da yanlış yaptın.`;
+    else neden = `Hata puanın ${res.wrongPoints}, sınır 10.`;
   }
-
   // Fixed Bug #2: Never show Combo stage button if this was a Mistakes Exam!
   const isCombo = selectedExamMode === 'COMBO' && !isMistakesExamActive;
-  const hasNextComboStage = isCombo && res.passed && comboCurrentStageIdx < comboStages.length - 1;
-  const nextStageKey = hasNextComboStage ? comboStages[comboCurrentStageIdx + 1] : null;
-
+  const sonraki = isCombo && res.passed && comboCurrentStageIdx < comboStages.length - 1 ? comboStages[comboCurrentStageIdx + 1] : null;
+  const olcu = [[`${res.correctCount} / ${examQuestions.length}`, 'doğru'],
+    res.isIHK ? [`${res.earnedPoints} / ${res.totalPointsPossible}`, 'puan'] : [res.wrongPoints, 'hata puanı'],
+    res.isIHK ? [`%${Math.round(res.earnedPoints / Math.max(1, res.totalPointsPossible) * 100)}`, 'başarı'] : [res.fivePtWrong, '5 puanlık yanlış']];
   resView.innerHTML = `
-    <div class="result-banner ${res.passed ? 'pass' : 'fail'}">
-      <div>
-        <div style="font-size:13px;font-weight:800;opacity:0.85;">${esc(EXAM_CONFIG[activeExamClass]?.title || '')} SONUCU</div>
-        <h2 style="font-size:28px;font-weight:900;margin:4px 0;">
-          ${res.passed ? '✅ SINAVI GEÇTİN (BESTANDEN)!' : '❌ SINAVDAN KALDIN (NICHT BESTANDEN)'}
-        </h2>
-        <p style="font-size:14px;">${esc(failReason)}</p>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        ${hasNextComboStage ? `
-          <button class="btn btn-gold" onclick="comboCurrentStageIdx++; launchExamStage('${nextStageKey}', true, examSmartWeightedActive);">
-            🚛 Sıradaki Oturuma Geç: Klasse ${nextStageKey} →
-          </button>
-        ` : ''}
-        <button class="btn btn-primary" onclick="restartCurrentExamType()">🔄 Yeni Sınav Başlat</button>
-        <button class="btn btn-outline" onclick="returnToExamSetup()">⚙️ Sınıf Değiştir</button>
-      </div>
-    </div>
-
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="lbl">TOPLAM SORU</div>
-        <div class="val">${examQuestions.length}</div>
-      </div>
-      <div class="stat-card">
-        <div class="lbl">DOĞRU SAYISI</div>
-        <div class="val" style="color:var(--green);">${res.correctCount}</div>
-      </div>
-      <div class="stat-card">
-        <div class="lbl">${res.isIHK ? 'ALINAN PUAN (IHK)' : 'TOPLAM HATA PUANI'}</div>
-        <div class="val" style="color:${res.passed ? 'var(--green)' : 'var(--red)'};">
-          ${res.isIHK ? `${res.earnedPoints} / ${res.totalPointsPossible}` : `${res.wrongPoints} / 10`}
-        </div>
-        <div class="sub">${res.isIHK ? `Geçme Barajı: ${res.ihkPassThreshold} Puan (%50)` : 'En fazla 10 puan olabilir'}</div>
-      </div>
-      <div class="stat-card">
-        <div class="lbl">${res.isIHK ? 'BAŞARI YÜZDESİ' : '5 PUANLIK YANLIŞ'}</div>
-        <div class="val" style="color:${res.passed ? 'var(--gold)' : 'var(--red)'};">
-          ${res.isIHK ? `${Math.round((res.earnedPoints / Math.max(1, res.totalPointsPossible)) * 100)}%` : `${res.fivePtWrong} / 1`}
-        </div>
-        <div class="sub">${res.isIHK ? 'En az %50 gerekli' : '2 adet 5 puanlık yanlış = Kalır'}</div>
-      </div>
-    </div>
-
+    <section class="sonuc ${res.passed ? 'iyi' : 'kotu'}"><p>${esc(adSade(EXAM_CONFIG[activeExamClass]?.title || 'Sınav'))}</p><h1>${res.passed ? 'Geçtin' : 'Kaldın'}</h1><p>${esc(neden)}</p>
+      <div class="olcu">${olcu.map(([n, ad]) => `<div><b>${n}</b>${ad}</div>`).join('')}</div>
+      <div class="dugmeler">${sonraki ? `<button type="button" class="btn btn-primary" onclick="comboCurrentStageIdx++; launchExamStage('${sonraki}', true, examSmartWeightedActive)">${sonraki} sınavına geç</button>` : ''}<button type="button" class="btn ${sonraki ? 'btn-outline' : 'btn-primary'}" onclick="restartCurrentExamType()">Yeni sınav</button><button type="button" class="btn btn-outline" onclick="returnToExamSetup()">Sınavlara dön</button></div></section>
     ${konuDokumuHtml(res)}
-    <div class="card">
-      <h3 style="font-size:18px;font-weight:800;margin-bottom:12px;">
-        ${res.wrongDetails.length ? `❌ Yanlış Yaptığın Sorular (${res.wrongDetails.length} Adet — Türkçe Açıklamalı)` : '🎉 Hiç yanlışın yok, kusursuz performans!'}
-      </h3>
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        ${res.wrongDetails.map(({ idx, q }) => {
-          const corrList = (q.answers_tr || []).map((a, i) => a.is_correct ? (a.text || `${String.fromCharCode(65 + i)} şıkkındaki levha`) : null).filter(Boolean).join(' | ') || q.correct_answer_text;
-          return `
-            <div style="background:var(--panel);border:1px solid var(--border-light);border-radius:11px;padding:14px;">
-              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
-                <span><b>Soru #${idx}</b> • Kod: ${esc(q.code)} (${esc(q.category)})</span>
-                <span style="color:var(--red-ink);font-weight:800;">${q.points} Puan</span>
-              </div>
-              <div style="font-weight:700;font-size:15px;margin-bottom:6px;">${esc(q.question_tr)}</div>
-              ${q.question_de ? `<div style="font-size:13px;color:var(--gold-ink);margin-bottom:6px;">🇩🇪 ${esc(q.question_de)}</div>` : ''}
-              <div style="font-size:13px;color:var(--green-ink);margin-bottom:6px;"><b>✓ Doğru Cevap:</b> ${esc(corrList)}</div>
-              ${q.explanation_tr ? `<div style="font-size:12.5px;color:var(--text-2);border-top:1px solid var(--border);padding-top:6px;">${esc(q.explanation_tr)}</div>` : ''}
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
-  `;
+    ${res.wrongDetails.length ? `<h2 class="liste-baslik">Yanlış yaptığın sorular</h2><div class="kutu yanlislar">${res.wrongDetails.map(({ idx, q }) => {
+      const dogru = (q.answers_tr || []).map((a, i) => a.is_correct ? (a.text || `${String.fromCharCode(65 + i)} şıkkındaki levha`) : null).filter(Boolean).join(' | ') || sayiCevabi(q);
+      return `<article><small>Soru ${idx}, ${q.points} puan, ${esc(q.code)}</small><h3>${esc(q.question_tr)}</h3><p class="iyi">${esc(dogru)}</p>${q.explanation_tr ? `<p>${esc(q.explanation_tr)}</p>` : ''}</article>`;
+    }).join('')}</div>` : ''}`;
+  window.scrollTo({ top: 0 });
 }
 
 // ── Sınav sonrası konu dökümü (v33) ─────────────────────────────────────
@@ -2207,31 +1833,15 @@ function konuDokumuHesapla(yanlisKodlar) {
   });
   return [...gruplar.values()].sort((a, b) => b.kayipPuan - a.kayipPuan || b.yanlis - a.yanlis || b.toplam - a.toplam);
 }
-function konuSatiriHtml(g, i) {
-  const dogru = g.toplam - g.yanlis;
-  const oran = Math.round(dogru / g.toplam * 100);
-  return `<div class="konu-satir ${g.yanlis ? 'zayif' : ''}">
-      <div class="konu-bilgi"><strong>${esc(g.ad)}</strong>
-        <span>${dogru} / ${g.toplam} doğru${g.kayipPuan ? ` · −${g.kayipPuan} puan` : ''}</span></div>
-      <div class="konu-cubuk" role="img" aria-label="Yüzde ${oran} doğru"><i style="width:${oran}%"></i></div>
-      <button class="btn btn-outline konu-calis" type="button" onclick="konuCalis(${i})">Konuyu çalış</button>
-    </div>`;
-}
 function konuDokumuHtml(res) {
   sonSinavYanlislar = res.wrongDetails.map(w => w.q.code);
   sonSinavSiniflar = [...new Set(examQuestions.flatMap(q => q.classes || []))];
   sonSinavKonular = konuDokumuHesapla(sonSinavYanlislar);
-  const zayif = sonSinavKonular.filter(g => g.yanlis > 0);
-  const iyi = sonSinavKonular.filter(g => g.yanlis === 0);
-  return `<div class="card konu-dokum">
-      <h3>📊 Konu bazında sonuç</h3>
-      <p class="konu-aciklama">${zayif.length
-        ? `En çok puan kaybettiğin konu en üstte. "Konuyu çalış" o konunun bütün sorularını açar.`
-        : 'Bu sınavda hiçbir konuda yanlışın yok.'}</p>
-      ${zayif.length ? `<div class="konu-baslik">⚠️ Zayıf konuların (${zayif.length})</div>${zayif.map(g => konuSatiriHtml(g, sonSinavKonular.indexOf(g))).join('')}` : ''}
-      ${iyi.length ? `<details class="konu-iyi"><summary>✅ Hatasız konular (${iyi.length})</summary>${iyi.map(g => konuSatiriHtml(g, sonSinavKonular.indexOf(g))).join('')}</details>` : ''}
-      ${sonSinavYanlislar.length ? `<button class="btn btn-primary konu-yanlis-dugme" type="button" onclick="sinavYanlislariniCalis()">❌ Bu sınavın ${sonSinavYanlislar.length} yanlışını çalış</button>` : ''}
-    </div>`;
+  const zayif = sonSinavKonular.filter(g => g.yanlis > 0), iyi = sonSinavKonular.filter(g => !g.yanlis);
+  const satir = g => `<button type="button" class="konu" onclick="konuCalis(${sonSinavKonular.indexOf(g)})"><span>${esc(g.ad)}</span><small>${g.toplam - g.yanlis} / ${g.toplam} doğru${g.kayipPuan ? `, ${g.kayipPuan} puan gitti` : ''}</small>${cubukHtml((g.toplam - g.yanlis) / g.toplam * 100, g.yanlis ? '' : 'tam')}</button>`;
+  return `${zayif.length ? `<h2 class="liste-baslik">Hangi konuda zorlandın?</h2><div class="kutu satirlar">${zayif.map(satir).join('')}</div>` : ''}
+    ${sonSinavYanlislar.length ? `<button type="button" class="btn btn-outline genis" onclick="sinavYanlislariniCalis()">Bu sınavın ${sonSinavYanlislar.length} yanlışını çalış</button>` : ''}
+    ${iyi.length ? `<details class="kutu satirlar hatasiz"><summary>Hatasız konular (${iyi.length})</summary>${iyi.map(satir).join('')}</details>` : ''}`;
 }
 // Çalış ekranında geçici özel liste (son sınavın yanlışları ya da bir konu)
 let ozelListe = null; // { ad, kodlar: Set }
@@ -2241,7 +1851,7 @@ function ozelListeAc(ad, kodlar) {
   if (sec) {
     let opt = sec.querySelector('option[value="ozel"]');
     if (!opt) { opt = document.createElement('option'); opt.value = 'ozel'; sec.appendChild(opt); }
-    opt.textContent = `📌 ${ad} (${kodlar.length})`;
+    opt.textContent = `${ad} (${kodlar.length})`;
   }
   aramaVeTuruSifirla();
   document.getElementById('study-class-filter').value = 'ALL';
@@ -2344,7 +1954,7 @@ function sinavDevamEt() {
   document.getElementById('exam-setup-view').style.display = 'none';
   document.getElementById('exam-result-view').style.display = 'none';
   document.getElementById('exam-active-view').style.display = 'block';
-  document.getElementById('exam-stage-title').textContent = k.baslik || `${EXAM_CONFIG[k.sinif]?.title || 'Sınav'} — ${sorular.length} Soru`;
+  document.getElementById('exam-stage-title').textContent = k.baslik || `${EXAM_CONFIG[k.sinif]?.title || 'Sınav'}`;
   startExamTimer(k.kalan);
   renderExamQuestion();
 }
@@ -2367,14 +1977,12 @@ function sinavDevamKutusu() {
   const k = sinavSuruyor() ? null : sinavKaydiOku();
   if (!k) { if (kutu) kutu.remove(); return; }
   if (!kutu) {
-    kutu = document.createElement('div');
+    kutu = document.createElement('section');
     kutu.id = 'sinav-devam-kutu';
-    kutu.className = 'sinav-devam-kutu';
+    kutu.className = 'kutu yarim';
     kurulum.prepend(kutu);
   }
-  kutu.innerHTML = `<strong>⏸️ Yarım kalan sınavın var</strong><span>${sinavOzetMetni(k)}</span>
-    <div class="sinav-devam-dugmeler"><button class="btn btn-primary" type="button" onclick="sinavDevamEt()">Kaldığın yerden devam et</button>
-    <button class="btn btn-outline" type="button" onclick="sinavKaydiniSilSor()">Sil</button></div>`;
+  kutu.innerHTML = `<div><h2>Yarım kalan sınavın var</h2><p>${sinavOzetMetni(k)}</p></div><div class="dugmeler"><button class="btn btn-outline" type="button" onclick="sinavKaydiniSilSor()">Sil</button><button class="btn btn-primary" type="button" onclick="sinavDevamEt()">Devam et</button></div>`;
 }
 window.addEventListener('pagehide', () => { try { sinavKaydet(); } catch (_) {} });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { try { sinavKaydet(); } catch (_) {} } });
@@ -2383,30 +1991,15 @@ function returnToExamSetup() {
   document.getElementById('exam-result-view').style.display = 'none';
   document.getElementById('exam-active-view').style.display = 'none';
   document.getElementById('exam-setup-view').style.display = 'block';
+  selectedExamMode = SINIFLAR[aktifSinif][1];
+  renderSinavKurulum();
   sinavDevamKutusu();
+  window.scrollTo({ top: 0 });
 }
 
 // ── Cheatsheet Interactive Formula Calculator ────────────────────────────
 // ── Rehber (v40) ── aynı anda tek konu görünür
-const REHBER_KEY = 'FAHRSCHULE_REHBER_BOLUM_V1';
-let rehberBolum = (() => { try { return localStorage.getItem(REHBER_KEY) || 'sayilar'; } catch (_) { return 'sayilar'; } })();
-function rehberSec(bolum, kaydir = true) {
-  if (!document.querySelector(`.rehber-bolum[data-bolum="${bolum}"]`)) bolum = 'sayilar';
-  rehberBolum = bolum;
-  try { localStorage.setItem(REHBER_KEY, bolum); } catch (_) {}
-  document.querySelectorAll('.rehber-bolum').forEach(b => { b.hidden = b.dataset.bolum !== bolum; });
-  document.querySelectorAll('.rehber-sekme').forEach(b => {
-    const secili = b.dataset.bolum === bolum;
-    b.classList.toggle('secili', secili);
-    if (secili) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-    const nav = b.parentElement;
-    if (secili && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
-  });
-  if (bolum === 'sayilar') renderSayilar();
-  if (bolum === 'levhalar') renderSignFlashcards();
-  if (bolum === 'mesafe') renderMesafe();
-  if (kaydir) window.scrollTo({ top: 0 });
-}
+function rehberSec(bolum) { switchView('cheatsheet', 'rehber-' + bolum); }
 
 let mesafeHiz = 50, mesafeTehlike = false;
 function mesafeAyarla(hiz, tehlike = mesafeTehlike) {
@@ -2425,8 +2018,8 @@ function renderMesafe() {
     <div class="mesafe-yol" id="mesafe-yol" role="img"><span class="mesafe-araba" aria-hidden="true">🚗</span><i class="tepki"></i><i class="fren"></i></div>
     <div class="mesafe-olcek" aria-hidden="true"><span>0 m</span><span>50</span><span>100</span><span>150</span><span>200</span></div>
     <div class="mesafe-adimlar" id="mesafe-adimlar"></div>
-    <p class="sayi-ipucu" style="margin-top:14px;">💡 Hızın sonundaki sıfırı at, kalan sayıyla hesapla. Hız iki katına çıkınca fren mesafesi dört katına çıkar.</p>
-    <div class="sayi-dugmeler"><button class="btn btn-primary" type="button" onclick="sayiSinifSec('Klasse B'); sayiSorulariniCoz('hesap')">✍️ Bu hesabın sorularını çöz</button></div>`;
+    <p class="sayi-ipucu" style="margin-top:14px;">Hızın sonundaki sıfırı at, kalan sayıyla hesapla. Hız iki katına çıkınca fren mesafesi dört katına çıkar.</p>
+    <div class="sayi-dugmeler"><button class="btn btn-primary" type="button" onclick="sayiSinifSec('Klasse B'); sayiSorulariniCoz('hesap')">Bu hesabın sorularını çöz</button></div>`;
   mesafeGuncelle();
 }
 function mesafeGuncelle() {
@@ -2451,7 +2044,7 @@ function mesafeGuncelle() {
 // ── Sayılar bölümü (v39) ── sayı sorularını konu ailesi hâlinde öğretir (veri: window.SAYI_GRUPLARI,
 // kaynağı dogrulama/araclar/sayi_gruplari.py; her değer sorunun doğru cevabıyla denetlenir).
 const SAYI_SINIF_KEY = 'FAHRSCHULE_SAYI_SINIF_V1';
-const SAYI_SINIFLARI = [['Klasse B', '🚗 B'], ['Klasse C', '🚛 C'], ['Klasse CE', '🚚 CE'], ['Kod 95', '🎓 Kod 95'], ['ALL', 'Tümü']];
+const SAYI_SINIFLARI = [['Klasse B', 'B'], ['Klasse C', 'C'], ['Klasse CE', 'CE'], ['Kod 95', 'Kod 95'], ['ALL', 'Tümü']];
 let sayiSinif = (() => { try { return localStorage.getItem(SAYI_SINIF_KEY) || 'Klasse B'; } catch (_) { return 'Klasse B'; } })();
 if (!SAYI_SINIFLARI.some(([id]) => id === sayiSinif)) sayiSinif = 'Klasse B';
 let sayiGizli = false;
@@ -2470,8 +2063,7 @@ function sayiGruplari(sinif = sayiSinif) {
 const sayiKodlari = gruplar => gruplar.flatMap(g => g.satir.flatMap(r => r.k));
 function sayiBolumuAc(sinif) {
   if (sinif) sayiSinifSec(sinif);
-  rehberSec('sayilar', false);
-  switchView('cheatsheet');
+  rehberSec('sayilar');
 }
 function sayiSinifSec(sinif) {
   sayiSinif = sinif; sayiTest = null;
@@ -2499,25 +2091,25 @@ function sayiDegerGruplari(g) {
   return [...m.entries()].sort(([a], [b]) => birimler.indexOf(sayiBirim(a)) - birimler.indexOf(sayiBirim(b)) || sayi(a) - sayi(b));
 }
 function sayiKonuHtml(g) {
-  const acik = g.id === sayiAcik, degerler = sayiDegerGruplari(g), [ikon, ...ad] = g.ad.split(' ');
+  const acik = g.id === sayiAcik, degerler = sayiDegerGruplari(g);
   const cip = degerler.slice(0, 6).map(([v]) => `<i>${esc(v)}</i>`).join('') + (degerler.length > 6 ? `<i class="fazla">+${degerler.length - 6}</i>` : '');
   return `<section class="sayi-konu${acik ? ' acik' : ''}">
-    <h3><button type="button" data-konu="${g.id}" aria-expanded="${acik}" onclick="sayiKonuAc('${g.id}')"><span class="rehber-ikon" aria-hidden="true">${ikon}</span><span class="sayi-konu-ad">${esc(ad.join(' '))}</span>
+    <h3><button type="button" data-konu="${g.id}" aria-expanded="${acik}" onclick="sayiKonuAc('${g.id}')"><span class="sayi-konu-ad">${esc(adSade(g.ad))}</span>
       ${acik ? '' : `<span class="sayi-cipler" aria-hidden="true">${cip}</span>`}<span class="sayi-ok" aria-hidden="true"></span></button></h3>
     ${acik ? `<div class="sayi-konu-ic">
-      <p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>
+      <p class="sayi-ipucu">${esc(g.ipucu)}</p>
       ${sayiGizli ? `<ul>${g.satir.map(r => sayiSatirHtml(r)).join('')}</ul>`
         : `<dl class="sayi-tablo">${degerler.map(([v, L]) => `<div><dt>${esc(v)}</dt><dd>${L.map(r => `<span>${esc(r.t)}${r.n ? `<small>${esc(r.n)}</small>` : ''}</span>`).join('')}</dd></div>`).join('')}</dl>`}
       <div class="sayi-dugmeler">
-        ${g.id !== 'resim' ? `<button class="btn btn-primary" type="button" onclick="sayiTestBaslat('${g.id}')">⚡ Alıştır</button>
-        <button class="btn btn-outline" type="button" aria-pressed="${sayiGizli}" onclick="sayiGizleDegistir()">${sayiGizli ? '👁️ Sayıları göster' : '🙈 Sayıları gizle'}</button>` : ''}
-        <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz('${g.id}')">✍️ Sorularını çöz (${sayiKodlari([g]).length})</button>
+        ${g.id !== 'resim' ? `<button class="btn btn-primary" type="button" onclick="sayiTestBaslat('${g.id}')">Alıştır</button>
+        <button class="btn btn-outline" type="button" aria-pressed="${sayiGizli}" onclick="sayiGizleDegistir()">${sayiGizli ? 'Sayıları göster' : 'Sayıları gizle'}</button>` : ''}
+        <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz('${g.id}')">Sorularını çöz (${sayiKodlari([g]).length})</button>
       </div></div>` : ''}
   </section>`;
 }
 function sayiSorulariniCoz(grupId) {
   const g = sayiGruplari().filter(x => !grupId || x.id === grupId);
-  if (g.length) ozelListeAc(grupId ? g[0].ad : 'Sayı soruları', sayiKodlari(g));
+  if (g.length) ozelListeAc(grupId ? adSade(g[0].ad) : 'Sayı soruları', sayiKodlari(g));
 }
 function sayiSatirHtml(r, secili = false) {
   return `<li class="sayi-satir${secili ? ' secili' : ''}"><span>${esc(r.t)}${r.n ? `<small>${esc(r.n)}</small>` : ''}</span>`
@@ -2536,8 +2128,8 @@ function renderSayilar() {
       `<button type="button" class="hedef-btn${id === sayiSinif ? ' secili' : ''}" aria-pressed="${id === sayiSinif}" onclick="sayiSinifSec('${id}')">${ad}</button>`).join('')}</div>
     <div class="sayi-konular">${gruplar.map(sayiKonuHtml).join('')}</div>
     <div class="sayi-dugmeler sayi-alt">
-      <button class="btn btn-primary" type="button" onclick="sayiTestBaslat()">⚡ Hepsinden hızlı alıştırma</button>
-      <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz()">✍️ Sınavdaki gibi çöz (${n} soru)</button>
+      <button class="btn btn-primary" type="button" onclick="sayiTestBaslat()">Hepsinden hızlı alıştırma</button>
+      <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz()">Sınavdaki gibi çöz (${n} soru)</button>
     </div>`;
 }
 
@@ -2562,7 +2154,7 @@ function sayiTestBaslat(grupId) {
   const gruplar = sayiGruplari(), kaynak = gruplar.filter(g => g.id !== 'resim' && (!grupId || g.id === grupId));
   const kuyruk = sampleRandom(kaynak.flatMap(g => g.satir.map(r => ({ r, g }))), 999);
   if (!kuyruk.length) return;
-  sayiTest = { kuyruk, simdi: null, secenekler: [], secilen: null, dogru: 0, yanlislar: new Map(), toplam: kuyruk.length, baslik: grupId ? kaynak[0].ad : 'Bütün sayılar', grupId, gruplar };
+  sayiTest = { kuyruk, simdi: null, secenekler: [], secilen: null, dogru: 0, yanlislar: new Map(), toplam: kuyruk.length, baslik: grupId ? adSade(kaynak[0].ad) : 'Bütün sayılar', grupId, gruplar };
   sayiTestIleri();
 }
 function sayiTestIleri() {
@@ -2586,22 +2178,22 @@ function sayiTestYanlislar() {
 }
 function sayiTestHtml() {
   const t = sayiTest;
-  const ust = `<div class="sayi-test-ust"><strong>⚡ ${esc(t.baslik)}</strong><span>${t.dogru} / ${t.toplam} bilindi</span><button class="btn btn-outline" type="button" onclick="sayiTestBitir()">Kapat</button></div>
+  const ust = `<div class="sayi-test-ust"><strong>${esc(t.baslik)}</strong><span>${t.dogru} / ${t.toplam} bilindi</span><button class="btn btn-outline" type="button" onclick="sayiTestBitir()">Kapat</button></div>
     <div class="progress-track"><div class="progress-fill" style="width:${Math.round(t.dogru / t.toplam * 100)}%"></div></div>`;
   if (!t.simdi) {
     const y = [...t.yanlislar.values()];
-    return `${ust}<div class="sayi-test"><h3>${y.length ? '👏 Tur bitti' : '🎉 Hepsini ilk seferde bildin!'}</h3>
+    return `${ust}<div class="sayi-test"><h3>${y.length ? 'Tur bitti' : 'Hepsini ilk seferde bildin!'}</h3>
       ${y.length ? `<p>Şunlarda takıldın, bir daha bak:</p><ul>${y.map(x => `<li class="sayi-satir"><span>${esc(x.r.t)}${x.r.n ? `<small>${esc(x.r.n)}</small>` : ''}</span><b class="sayi-deger">${esc(x.r.v)}</b></li>`).join('')}</ul>` : ''}
       <div class="sayi-dugmeler">
-        ${y.length ? '<button class="btn btn-primary" type="button" onclick="sayiTestYanlislar()">✍️ Bunları sınavdaki gibi çöz</button>' : ''}
-        <button class="btn btn-outline" type="button" onclick="sayiTestBaslat(${t.grupId ? `'${t.grupId}'` : ''})">🔄 Baştan</button>
+        ${y.length ? '<button class="btn btn-primary" type="button" onclick="sayiTestYanlislar()">Bunları sınavdaki gibi çöz</button>' : ''}
+        <button class="btn btn-outline" type="button" onclick="sayiTestBaslat(${t.grupId ? `'${t.grupId}'` : ''})">Baştan</button>
       </div></div>`;
   }
   const { r, g } = t.simdi, cevaplandi = t.secilen !== null, bildi = cevaplandi && t.secenekler[t.secilen] === r.v;
-  return `${ust}<div class="sayi-test"><small>${esc(g.ad)}</small><h3>${esc(r.t)}</h3>
+  return `${ust}<div class="sayi-test"><small>${esc(adSade(g.ad))}</small><h3>${esc(r.t)}</h3>
     <div class="sayi-secenekler">${t.secenekler.map((v, i) => `<button type="button" class="sayi-secenek${cevaplandi ? (v === r.v ? ' dogru' : i === t.secilen ? ' yanlis' : '') : ''}" ${cevaplandi ? 'disabled' : ''} onclick="sayiTestSec(${i})">${esc(v)}</button>`).join('')}</div>
-    ${cevaplandi ? `<p role="status" class="sayi-sonuc">${bildi ? '✅ Doğru!' : `❌ Doğrusu <b>${esc(r.v)}</b>. Birazdan yeniden soracağım.`}${r.n ? ` <span>${esc(r.n)}</span>` : ''}</p>
-      ${bildi ? '' : `<p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>`}
+    ${cevaplandi ? `<p role="status" class="sayi-sonuc">${bildi ? 'Doğru!' : `Doğrusu <b>${esc(r.v)}</b>. Birazdan yeniden soracağım.`}${r.n ? ` <span>${esc(r.n)}</span>` : ''}</p>
+      ${bildi ? '' : `<p class="sayi-ipucu">${esc(g.ipucu)}</p>`}
       <button class="btn btn-primary" type="button" onclick="sayiTestIleri()">${t.kuyruk.length ? 'Sıradaki →' : 'Sonucu gör →'}</button>` : ''}</div>`;
 }
 // Çalış ekranı: sayı sorusu kontrol edilince aynı ailenin sayıları yan yana gösterilir (karışmasın)
@@ -2614,19 +2206,19 @@ function sayiAilesiHtml(q) {
   const eski = sayiGizli; sayiGizli = false;
   const satirlar = grup.satir.map(r => sayiSatirHtml(r, r.k.includes(q.code))).join('');
   sayiGizli = eski;
-  return `<section class="sayi-grup sayi-aile"><h3>🔢 Karıştırma: ${esc(g.ad)}</h3><p class="sayi-ipucu">💡 ${esc(grup.ipucu)}</p><ul>${satirlar}</ul>
-    <div class="sayi-dugmeler"><button class="btn btn-outline" type="button" onclick="sayiBolumuAc('${sinif}')">🔢 Sayılar bölümünü aç</button></div></section>`;
+  return `<section class="sayi-grup sayi-aile"><h3>Karıştırma: ${esc(adSade(g.ad))}</h3><p class="sayi-ipucu">${esc(grup.ipucu)}</p><ul>${satirlar}</ul>
+    <div class="sayi-dugmeler"><button class="btn btn-outline" type="button" onclick="sayiBolumuAc('${sinif}')">Sayılar bölümünü aç</button></div></section>`;
 }
 
 // ── Görsel kartlar (v37) ── soru bankasından üretilir: sabit liste ve sayı sınırı yok.
 // (Eskiden 120'de kesilmiş SIGN_FLASHCARDS listesi vardı ve ekranda yalnız ilk 60'ı çiziliyordu.)
 const KART_GRUPLARI = [
-  ['tehlike', '⚠️ Tehlike levhaları', q => /^[12]\.4\.40-/.test(q.code) || ['1.4.41-164', '1.2.19-113'].includes(q.code)],
-  ['yasak', '⛔ Yasak ve mecburiyet', q => (/^[12]\.4\.41-/.test(q.code) && q.code !== '1.4.41-164') || ['1.2.19-109', '2.5.01-012'].includes(q.code)],
-  ['bilgi', 'ℹ️ Bilgi levhaları', q => /^[12]\.4\.4[23]-/.test(q.code)],
-  ['isik', '🚦 Işıklar ve polis', q => /^[12]\.2\.3[67]-/.test(q.code) || q.code === '1.2.19-110'],
-  ['oncelik', '🔀 Geçiş önceliği', q => /^1\.3\.01-/.test(q.code)],
-  ['sembol', '🚛 Gösterge, etiket, sembol', q => ['1.2.34-010', '2.2.22-201', '2.6.05-226', '2.6.05-227', '2.6.05-228', '2.7.05-001', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
+  ['tehlike', 'Tehlike levhaları', q => /^[12]\.4\.40-/.test(q.code) || ['1.4.41-164', '1.2.19-113'].includes(q.code)],
+  ['yasak', 'Yasak ve mecburiyet', q => (/^[12]\.4\.41-/.test(q.code) && q.code !== '1.4.41-164') || ['1.2.19-109', '2.5.01-012'].includes(q.code)],
+  ['bilgi', 'Bilgi levhaları', q => /^[12]\.4\.4[23]-/.test(q.code)],
+  ['isik', 'Işıklar ve polis', q => /^[12]\.2\.3[67]-/.test(q.code) || q.code === '1.2.19-110'],
+  ['oncelik', 'Geçiş önceliği', q => /^1\.3\.01-/.test(q.code)],
+  ['sembol', 'Gösterge, etiket, sembol', q => ['1.2.34-010', '2.2.22-201', '2.6.05-226', '2.6.05-227', '2.6.05-228', '2.7.05-001', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
     || (isKod95Question(q) && /Symbol|Schild|Handzeichen|Etikett|Zurrgurt/i.test(q.question_de || ''))]
 ];
 const KART_ADIM = 24;
@@ -2711,63 +2303,24 @@ function jumpToQuestionByCode(code) {
 
 // ── Statistics & Leitner Box Breakdown View ──────────────────────────────
 function renderStatsView() {
-  const categories = ['Grundstoff', 'Klasse B', 'Klasse C', 'Klasse CE', 'Kod 95'];
-  const container = document.getElementById('stats-breakdown-container');
-
-  let html = '<div class="class-cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">';
-  categories.forEach(cat => {
-    const pool = DB.filter(q => q.classes.includes(cat) && !isEskiKod95(q));
-    const learned = pool.filter(q => getLeitnerBox(q.code) === 'learned').length;
-    const learning = pool.filter(q => getLeitnerBox(q.code) === 'learning').length;
-    const wrong = pool.filter(q => getLeitnerBox(q.code) === 'wrong').length;
-    const pct = pool.length ? Math.round(((learned + learning * 0.5) / pool.length) * 100) : 0;
-
-    html += `
-      <div class="class-card">
-        <div class="class-card-head">
-          <strong>${esc(cat)}</strong>
-          <span class="class-rule-pill">${pct}% Hazır</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" style="width:${pct}%"></div>
-        </div>
-        <div style="font-size:12px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-          <span>Toplam: <b>${pool.length}</b></span>
-          <span style="color:var(--green);">🟩 3/3: <b>${learned}</b></span>
-          <span style="color:var(--gold);">🟨 1-2/3: <b>${learning}</b></span>
-          <span style="color:var(--red);">🟥 Hata: <b>${wrong}</b></span>
-        </div>
-      </div>
-    `;
+  const ozet = document.getElementById('ilerleme-ozet');
+  if (!ozet) return;
+  ozet.innerHTML = `<h1>İlerleme</h1>${sinifSeciciHtml()}${hazirlikHtml()}${haftaHtml('Bu hafta')}`;
+  const m = new Map();
+  suzgecHavuzu(sinavSuzgeci()).forEach(q => {
+    const b = getLeitnerBox(q.code); if (b === 'unseen') return;
+    const ad = konuKisa(q), g = m.get(ad) || { ad, cozulen: 0, yanlis: 0 };
+    g.cozulen++; if (b === 'wrong') g.yanlis++;
+    m.set(ad, g);
   });
-  html += '</div>';
-  container.innerHTML = html;
-
-  const histEl = document.getElementById('exam-history-list');
-  if (!state.examHistory.length) {
-    histEl.innerHTML = '<p style="color:var(--muted);font-size:13px;">Henüz tamamlanmış deneme sınavın bulunmuyor.</p>';
-    return;
-  }
-
-  histEl.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:8px;">
-      ${state.examHistory.map(h => `
-        <div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <div>
-            <strong style="color:${h.passed ? 'var(--green)' : 'var(--red)'};">
-              ${h.passed ? '✅ GEÇTİ' : '❌ KALDI'}
-            </strong>
-            <span style="margin-left:8px;font-weight:700;">${esc(h.mode)}</span>
-            <span style="font-size:12px;color:var(--muted);margin-left:8px;">${esc(h.date)}</span>
-          </div>
-          <div style="font-size:13px;">
-            Doğru: <b>${h.correctCount}/${h.total}</b> •
-            ${h.isIHK ? `Puan: <b>${h.earnedPoints}/${h.totalPointsPossible}</b>` : `Hata Puanı: <b>${h.wrongPoints}</b> • 5P Yanlış: <b>${h.fivePtWrong}</b>`}
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  `;
+  zayifKonular = [...m.values()].filter(g => g.yanlis).sort((a, b) => b.yanlis - a.yanlis || b.yanlis / b.cozulen - a.yanlis / a.cozulen).slice(0, 4);
+  document.getElementById('ilerleme-zayif').innerHTML = `<h2>En çok hata yaptıkların</h2>${zayifKonular.length
+    ? `<div class="kutu satirlar zayif">${zayifKonular.map((g, i) => `<button type="button" class="konu" onclick="zayifKonuAc(${i})"><span>${esc(g.ad)}</span><small>${g.cozulen} sorudan ${g.yanlis} yanlış</small>${cubukHtml(g.yanlis / g.cozulen * 100)}</button>`).join('')}</div>`
+    : '<p class="bos">Şu an yanlış kalan sorun yok. Soru çözdükçe zorlandığın konular burada görünür.</p>'}`;
+  const hedef = state.gunlukHedef || 30;
+  document.getElementById('hedef-sec').innerHTML = [10, 20, 30, 50].map(n => `<button type="button" class="${n === hedef ? 'on' : ''}" aria-pressed="${n === hedef}" onclick="gunlukHedefSec(${n})">${n}</button>`).join('');
+  updateGlobalDEButton();
+  temaDugmesiGuncelle();
 }
 
 function exportProgressData() {
@@ -2812,8 +2365,7 @@ function resetAllProgress() {
   state.starred = {};
   state.examHistory = [];
   saveProgress();
-  refreshDashboard();
-  renderStatsView();
+  gorunumuTazele();
 }
 
 // ── Utilities & Lightbox (Fixed Bug #7: Ignore Enter on BUTTON/A) ────────
@@ -3144,10 +2696,9 @@ function senkronBirlestir(uzak) {
   senkronSonKonumAl(uzak);
 }
 function senkronYenidenCiz() {
-  try { refreshDashboard(); } catch (_) {}
+  try { gorunumuTazele(); } catch (_) {}
   try { updateGlobalDEButton(); } catch (_) {}
   try { updateDynamicCounts(); } catch (_) {}
-  try { if (document.getElementById('view-stats')?.classList.contains('active')) renderStatsView(); } catch (_) {}
   try {
     // Çalış ekranı açık değilse, başka cihazdan gelen "kaldığın yer"i hemen uygula;
     // açıksa kullanıcının o anki sorusunu bozma, yalnız listeyi tazele.
@@ -3289,23 +2840,16 @@ function senkronKodKopyala() {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(metin).then(bitti, () => prompt('Kodu kopyala:', metin));
   else prompt('Kodu kopyala:', metin);
 }
-function senkronYeriGoster() {
-  switchView('stats');
-  setTimeout(() => document.getElementById('senkron-kart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-}
 
 // ── Arayüz ──────────────────────────────────────────────────────────────
 function senkronSaat(ts) {
   return ts ? new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '';
 }
 function senkronArayuz(durum = '', mesaj = '') {
-  const cip = document.getElementById('dash-senkron-cip');
-  if (cip) cip.textContent = senkron.kod ? (senkron.hata ? '⚠️ Senkron bekliyor' : '☁️ Senkron açık') : '📱 Cihazları bağla';
-
   const kap = document.getElementById('senkron-icerik');
   if (!kap) return;
   if (!senkron.kod) {
-    if (durum === 'calisiyor') { kap.innerHTML = '<p class="senkron-durum">⏳ Bağlanıyor...</p>'; return; }
+    if (durum === 'calisiyor') { kap.innerHTML = '<p class="senkron-durum">Bağlanıyor...</p>'; return; }
     const eskiGirdi = document.getElementById('senkron-kod-girdi')?.value || '';
     kap.innerHTML = `
       <p class="senkron-aciklama">PC, telefon ve tablette aynı ilerlemeyi görmek için cihazları tek bir kodla bağla. Hesap ya da e-posta gerekmez.</p>
@@ -3325,13 +2869,13 @@ function senkronArayuz(durum = '', mesaj = '') {
     return;
   }
   let satir;
-  if (durum === 'calisiyor' || senkronCalisiyor) satir = '⏳ Eşitleniyor...';
-  else if (senkron.hata) satir = '⚠️ ' + senkron.hata;
-  else if (senkron.kirli) satir = '⏳ Değişiklikler gönderilecek...';
-  else if (senkron.son) satir = '✅ Eşit — son eşitleme ' + senkronSaat(senkron.son);
-  else satir = '⏳ Eşitleniyor...';
+  if (durum === 'calisiyor' || senkronCalisiyor) satir = 'Eşitleniyor...';
+  else if (senkron.hata) satir = '' + senkron.hata;
+  else if (senkron.kirli) satir = 'Değişiklikler gönderilecek...';
+  else if (senkron.son) satir = 'Eşit — son eşitleme ' + senkronSaat(senkron.son);
+  else satir = 'Eşitleniyor...';
   kap.innerHTML = `
-    <p class="senkron-aciklama">Bu kodu diğer cihazında <b>İstatistik → Cihazlar arası senkron</b> bölümüne yaz. Kodu kimseyle paylaşma: kodu bilen ilerlemeni görebilir.</p>
+    <p class="senkron-aciklama">Bu kodu diğer cihazında <b>İlerleme</b> ekranındaki eşitleme bölümüne yaz. Kodu kimseyle paylaşma: kodu bilen ilerlemeni görebilir.</p>
     <div class="senkron-kod" aria-label="Senkron kodu">${esc(senkronKodBicim(senkron.kod))}</div>
     <p class="senkron-durum" role="status">${esc(satir)}</p>
     <p class="senkron-bilgi">Bu cihazda çözülen: <b>${Object.keys(state.qStats || {}).length}</b> soru${senkronUzakSayi !== null ? ` · sunucudaki kayıtta: <b>${senkronUzakSayi}</b>` : ''} · kayıt sürümü ${senkron.surum}</p>
@@ -3360,3 +2904,29 @@ onAppReady(() => {
     if (senkron.kod && Date.now() - senkronSonCekim > 15000) senkronCalistir();
   });
 });
+
+function examIlerlemeYaz() {
+  document.getElementById('exam-progress-sub').textContent = `${examIdx + 1} / ${examQuestions.length}`;
+  renderExamPills();
+}
+function rehberGoster(bolum) {
+  const var_ = bolum && document.querySelector(`.rehber-bolum[data-bolum="${bolum}"]`);
+  document.getElementById('rehber-raf').hidden = !!var_;
+  document.getElementById('rehber-icerik').hidden = !var_;
+  if (!var_) { renderRehberRaf(); return; }
+  document.querySelectorAll('.rehber-bolum').forEach(b => { b.hidden = b !== var_; });
+  if (bolum === 'sayilar') renderSayilar();
+  if (bolum === 'levhalar') renderSignFlashcards();
+  if (bolum === 'mesafe') renderMesafe();
+}
+let zayifKonular = [];
+function zayifKonuAc(i) {
+  const g = zayifKonular[i]; if (!g) return;
+  ozelListeAc(g.ad, suzgecHavuzu(sinavSuzgeci()).filter(q => konuKisa(q) === g.ad && getLeitnerBox(q.code) === 'wrong').map(q => q.code));
+}
+// '' = cihazın ayarı, 'acik', 'koyu'
+function temaSec(secim) {
+  if (secim) document.documentElement.dataset.tema = secim; else delete document.documentElement.dataset.tema;
+  try { if (secim) localStorage.setItem('FAHRSCHULE_TEMA', secim); else localStorage.removeItem('FAHRSCHULE_TEMA'); } catch (_) {}
+  temaDugmesiGuncelle();
+}

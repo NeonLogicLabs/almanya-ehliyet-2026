@@ -2,369 +2,115 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#dfe9f6" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)" />
-  <title>Führerschein 2026 GOLD — B + C + CE Türkçe & Almanca Sınav Sistemi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
+  <title>Führerschein: B, C, CE ve Kod 95</title>
   <link rel="manifest" href="manifest.json?v=22" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚛</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=41" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=42" />
   <script>try{var t=localStorage.getItem("FAHRSCHULE_TEMA");if(t==="acik"||t==="koyu")document.documentElement.dataset.tema=t;}catch(e){}</script>
 </head>
 <body>
-  <!-- İçerik kilidi kilit.js'tedir: yayındaki sorular ve medya şifrelidir, şifre olmadan okunamaz. -->
-  <div class="app-shell">
-    <!-- ── TOP NAVIGATION BAR ── -->
-    <header class="topbar">
-      <div class="brand" onclick="switchView('dashboard')">
-        <div class="brand-icon">🚛</div>
-        <div class="brand-text-wrap">
-          <div class="brand-title">
-            <span class="brand-name-txt">Führerschein 2026</span>
-            <span class="gold-badge">GOLD</span>
-          </div>
-          <div class="brand-sub">B (Otomobil) • C (Kamyon) • CE (Tır) Resmi TÜV Soru Havuzu</div>
-        </div>
-      </div>
+  <!-- İçerik kilidi kilit.js'tedir: yayındaki sorular ve medya şifrelidir, şifre olmadan okunamaz.
+       v42: ekranların içi app.js'te çizilir; hepsi seçili sınıfa (B, C, CE, Kod 95) göre çalışır. -->
+  <header class="topbar">
+    <button type="button" class="marka" onclick="switchView('dashboard')">Führerschein</button>
+    <nav class="nav-tabs" aria-label="Menü">
+      <button type="button" class="nav-tab active" data-view="dashboard" onclick="switchView('dashboard')">Ana</button>
+      <button type="button" class="nav-tab" data-view="konular" onclick="switchView('konular')">Çalış</button>
+      <button type="button" class="nav-tab" data-view="exam" onclick="switchView('exam')">Sınav</button>
+      <button type="button" class="nav-tab" data-view="cheatsheet" onclick="switchView('cheatsheet')">Rehber</button>
+    </nav>
+    <button type="button" id="tema-btn" class="yuvar" onclick="temaDegistir()" aria-label="Koyu temaya geç"></button>
+    <button type="button" class="yuvar kisi" data-view="stats" onclick="switchView('stats')" aria-label="İlerleme ve ayarlar"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg></button>
+  </header>
 
-      <nav class="nav-tabs">
-        <button class="nav-tab active" data-view="dashboard" onclick="switchView('dashboard')">
-          🏠 Ana Ekran
-        </button>
-        <button class="nav-tab" data-view="study" onclick="switchView('study')">
-          📚 Soru Çalış
-        </button>
-        <button class="nav-tab" data-view="exam" onclick="switchView('exam')">
-          🖥️ Sınav
-        </button>
-        <button class="nav-tab" data-view="mistakes" onclick="openMistakesAndFavorites()">
-          ⚠️ Hatalarım
-        </button>
-        <button class="nav-tab" data-view="cheatsheet" onclick="switchView('cheatsheet')">
-          📐 Rehber
-        </button>
-        <button class="nav-tab" data-view="stats" onclick="switchView('stats')">
-          📊 İstatistik
-        </button>
-      </nav>
+  <main class="app-shell">
+    <section id="view-dashboard" class="view-section active"><div id="dash-icerik" class="ana"></div></section>
 
-      <div class="topbar-actions">
-        <button id="tema-btn" class="de-global-toggle tema-btn" onclick="temaDegistir()" aria-label="Koyu temaya geç" title="Açık / koyu tema">🌙</button>
-        <button id="mobile-filter-btn" class="de-global-toggle mobile-only-btn" onclick="openStudyDrawer()" title="Soru Listesi & Filtreler">
-          🔍 Filtre
-        </button>
-        <button id="tts-btn" class="de-global-toggle" onclick="speakCurrentQuestion()" title="Soruyu Sesli Oku (TR / DE)">
-          🔊 <span class="hide-xs">Sesli</span>
-        </button>
-        <button id="global-de-btn" class="de-global-toggle" onclick="toggleGlobalGerman()" title="Tüm sorularda Almanca orijinal metni açık/kapalı yap">
-          🇩🇪 <span class="hide-xs">Almanca:</span> <span id="global-de-state">KAPALI</span>
-        </button>
-      </div>
-    </header>
+    <section id="view-konular" class="view-section"><div id="konular-icerik" class="konular"></div></section>
 
-    <!-- ═══════════════════════════════════════════════════════════
-         VIEW 1: DASHBOARD (ANA EKRAN)
-    ════════════════════════════════════════════════════════════ -->
-    <section id="view-dashboard" class="view-section active">
-      <!-- v23: sade ana ekran — selam, devam + hedef, 4 küçük gösterge, hızlı başlat, sınıflar -->
-      <div class="dash-selam">
-        <small id="dash-tarih"></small>
-        <b id="dash-selam-yazi">Merhaba</b>
-      </div>
-
-      <!-- Kaldığın yerden devam + günlük hedef (app.js: renderDashUst) -->
-      <div id="dash-ust" class="dash-ust"></div>
-
-      <div class="dash-izgara">
-        <button class="dash-karo dash-hazirlik" onclick="switchView('stats')">
-          <span class="dash-etiket">Sınava hazırlık</span>
-          <b id="dash-ready-pct">0%</b>
-          <span class="progress-track"><span id="dash-ready-bar" class="progress-fill"></span></span>
-          <span id="dash-ready-label" class="dash-soluk">Çalışmaya başla</span>
-        </button>
-        <button class="dash-karo" onclick="openFilteredStudy('learned')">
-          <span class="dash-etiket">Öğrendiklerin</span>
-          <b id="kpi-learned" class="yesil">0</b>
-          <span class="dash-soluk">toplam <span id="kpi-total-q">0</span> soru</span>
-        </button>
-        <button class="dash-karo" onclick="openFilteredStudy('wrong')">
-          <span class="dash-etiket">Hatalarım</span>
-          <b id="kpi-wrong" class="kirmizi">0</b>
-          <span class="dash-soluk">tekrar çöz</span>
-        </button>
-        <button class="dash-karo" onclick="openFilteredStudy('starred')">
-          <span class="dash-etiket">İşaretlediklerin</span>
-          <b id="kpi-starred" class="altin">0</b>
-          <span class="dash-soluk">sonra bak</span>
-        </button>
-      </div>
-      <p class="dash-alt-bilgi"><span id="dash-seen-text"></span> · <span id="dash-exams-passed"></span></p>
-
-      <div class="dash-hizli" aria-label="Hızlı başlat">
-        <button class="cip" onclick="filterCriticalFivePoints()">🔥 5 puanlıklar</button>
-        <button id="dash-trap-btn" class="cip" onclick="filterTrapQuestions()">🛑 Tuzak sorular</button>
-        <button class="cip" onclick="startMistakesExam()">⚡ Hatalarımdan sınav</button>
-        <button id="dash-senkron-cip" class="cip" onclick="senkronYeriGoster()">📱 Cihazları bağla</button>
-      </div>
-
-      <h2 class="dash-baslik">Sınıflar</h2>
-      <div class="class-cards-grid">
-        <div class="class-card">
-          <div class="class-card-head">
-            <div class="class-badge">🚗 Klasse B</div>
-            <span class="class-rule-pill">30 soru</span>
-          </div>
-          <p class="class-ozet">20 temel + 10 B · en fazla 10 hata puanı</p>
-          <div class="sinif-calis" data-sinif="Klasse B"></div>
-          <div class="class-card-actions">
-            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse B')">🔢 Sayılar</button>
-            <button class="btn btn-primary" onclick="quickStartExam('B')">Sınav</button>
-          </div>
-        </div>
-
-        <div class="class-card">
-          <div class="class-card-head">
-            <div class="class-badge">🚛 Klasse C</div>
-            <span class="class-rule-pill">37 soru</span>
-          </div>
-          <p class="class-ozet">10 temel + 27 C · en fazla 10 hata puanı</p>
-          <div class="sinif-calis" data-sinif="Klasse C"></div>
-          <div class="class-card-actions">
-            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse C')">🔢 Sayılar</button>
-            <button class="btn btn-primary" onclick="quickStartExam('C')">Sınav</button>
-          </div>
-        </div>
-
-        <div class="class-card">
-          <div class="class-card-head">
-            <div class="class-badge">🚚 Klasse CE</div>
-            <span class="class-rule-pill">30 soru</span>
-          </div>
-          <p class="class-ozet">10 temel + 20 CE · en fazla 10 hata puanı</p>
-          <div class="sinif-calis" data-sinif="Klasse CE"></div>
-          <div class="class-card-actions">
-            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Klasse CE')">🔢 Sayılar</button>
-            <button class="btn btn-primary" onclick="quickStartExam('CE')">Sınav</button>
-          </div>
-        </div>
-
-        <div class="class-card kod95">
-          <div class="class-card-head">
-            <div class="class-badge">🎓 Kod 95</div>
-            <span class="class-rule-pill" title="Sorular DIHK resmi havuzundan; cevap anahtarı resmi değildir">561 soru</span>
-          </div>
-          <p class="class-ozet">50 soru · 90 dakika · en az %50 puanla geçilir</p>
-          <div class="sinif-calis" data-sinif="Kod 95"></div>
-          <div class="class-card-actions">
-            <button class="btn btn-outline sinif-sayi" onclick="sayiBolumuAc('Kod 95')">🔢 Sayılar</button>
-            <button class="btn btn-primary" onclick="quickStartExam('KOD95')">Sınav</button>
-          </div>
-        </div>
-      </div>
-      <p class="dash-not">Temel sorular B, C ve CE sınavlarının hepsinde ortaktır; bir kez öğrenmen üçü için de yeter.</p>
-      <p class="dash-not">B, C ve CE sınavlarında 5 puanlık iki soruyu yanlış yapan doğrudan kalır.</p>
-    </section>
-
-    <!-- ═══════════════════════════════════════════════════════════
-         VIEW 2: STUDY MODE (TEKRARLAMA & SORU ARŞİVİ)
-    ════════════════════════════════════════════════════════════ -->
+    <!-- Soru ekranı: soru listesi ve süzgeçler "215 / 606" düğmesiyle açılan çekmecededir -->
     <section id="view-study" class="view-section">
-      <!-- Mobile Drawer Backdrop -->
       <div id="drawer-backdrop" class="drawer-backdrop" onclick="closeStudyDrawer()"></div>
-
-      <div class="study-layout">
-        <!-- Sidebar Filters & Question List (Slide-Up Sheet on Mobile) -->
-        <aside id="study-sidebar-drawer" class="study-sidebar">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:15px;">🔍 Soru Seç & Filtrele</strong>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <span id="study-filter-count" style="font-size:12px;color:var(--primary);font-weight:800;">1346 soru</span>
-              <button class="drawer-close-btn" onclick="closeStudyDrawer()">✕ Kapat</button>
-            </div>
-          </div>
-
-          <div class="filter-group">
-            <input id="study-search" type="search" class="input-control" placeholder="Soru kodu (1.1.01) veya kelime ara..." oninput="applyStudyFilters()" />
-
-            <div class="filter-row-2">
-              <select id="study-class-filter" class="select-control" onchange="applyStudyFilters()">
-                <option value="ALL">Tüm Sınıflar</option>
-                <option value="Grundstoff">Grundstoff (Temel)</option>
-                <option value="Klasse B">Klasse B (Otomobil)</option>
-                <option value="Klasse C">Klasse C (Kamyon)</option>
-                <option value="Klasse CE">Klasse CE (Tır)</option>
-                <option value="Kod 95">🎓 Kod 95 IHK (Tümü)</option>
-                <option value="Kod 95 KB1">├─ Kod 95 Bölüm 1 (Teknik & Yük)</option>
-                <option value="Kod 95 KB2">├─ Kod 95 Bölüm 2 (Takograf & Mevzuat)</option>
-                <option value="Kod 95 KB3">└─ Kod 95 Bölüm 3 (Sağlık & Lojistik)</option>
-              </select>
-
-              <select id="study-points-filter" class="select-control" onchange="applyStudyFilters()">
-                <option value="ALL">Tüm Puanlar</option>
-                <option value="5">⚠️ 5 Puan (Kritik)</option>
-                <option value="4">4 Puan</option>
-                <option value="3">3 Puan</option>
-                <option value="2">2 Puan</option>
-                <option value="1">1 Puan (IHK)</option>
-              </select>
-            </div>
-
-            <div class="filter-row-2">
-              <select id="study-status-filter" class="select-control" onchange="applyStudyFilters()">
-                <option value="ALL">Tüm Durumlar (Leitner)</option>
-                <option value="trap">🛑 Tuzak Sorular</option>
-                <option value="unseen">🆕 Kutu 0: Hiç Çözülmeyenler</option>
-                <option value="wrong">🟥 Kutu 1: Yanlış Yaptıklarım</option>
-                <option value="learning">🟨 Kutu 2: Gelişenler (1-2 Doğru)</option>
-                <option value="learned">🟩 Kutu 3: Tam Öğrenilenler (3/3)</option>
-                <option value="due">🔁 Bugün Tekrar Zamanı Gelenler</option>
-                <option value="starred">⭐ Favori İşaretlediklerim</option>
-                <option value="eski">🗄️ Eski Kod 95 Soruları (2026 sınavında yok)</option>
-              </select>
-
-              <select id="study-type-filter" class="select-control" onchange="applyStudyFilters()">
-                <option value="ALL">Tüm Soru Tipleri</option>
-                <option value="video">🎬 Videolu Sorular</option>
-                <option value="image_choice">📷 Görselli Sorular</option>
-                <option value="number">🔢 Sayısal Girişli</option>
-                <option value="choice">☑️ Metin Seçmeli</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="study-q-list" class="sidebar-q-list"></div>
-        </aside>
-
-        <!-- Active Study Question Card -->
-        <div id="study-question-container" class="question-panel"></div>
-      </div>
+      <aside id="study-sidebar-drawer" class="study-sidebar" aria-label="Soru listesi">
+        <div class="cekmece-ust"><h2>Sorular<span id="study-filter-count"></span></h2><button type="button" class="yuvar" onclick="closeStudyDrawer()" aria-label="Listeyi kapat"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <input id="study-search" type="search" class="input-control" placeholder="Kelime ya da soru kodu ara" aria-label="Sorularda ara" oninput="applyStudyFilters()" />
+        <div class="suzgecler">
+          <select id="study-class-filter" class="select-control" aria-label="Sınıf ve konu" onchange="applyStudyFilters()">
+            <option value="ALL">Bütün sorular</option>
+            <option value="Grundstoff">Temel sorular</option>
+            <option value="Klasse B">B soruları</option>
+            <option value="Klasse C">C soruları</option>
+            <option value="Klasse CE">CE soruları</option>
+            <option value="Kod 95">Kod 95 soruları</option>
+            <option value="Kod 95 KB1">Kod 95: Teknik ve yük</option>
+            <option value="Kod 95 KB2">Kod 95: Takograf ve mevzuat</option>
+            <option value="Kod 95 KB3">Kod 95: Sağlık ve lojistik</option>
+          </select>
+          <select id="study-status-filter" class="select-control" aria-label="Durum" onchange="applyStudyFilters()">
+            <option value="ALL">Her durum</option>
+            <option value="due">Bugünkü tekrar</option>
+            <option value="wrong">Hatalarım</option>
+            <option value="starred">Kaydettiklerim</option>
+            <option value="unseen">Çözmediklerim</option>
+            <option value="learning">Gelişenler (1–2 doğru)</option>
+            <option value="learned">Öğrendiklerim (3/3)</option>
+            <option value="trap">Tuzak sorular</option>
+            <option value="eski">Eski Kod 95 (2026'da çıkmaz)</option>
+          </select>
+          <select id="study-points-filter" class="select-control" aria-label="Puan" onchange="applyStudyFilters()">
+            <option value="ALL">Her puan</option>
+            <option value="5">5 puan</option>
+            <option value="4">4 puan</option>
+            <option value="3">3 puan</option>
+            <option value="2">2 puan</option>
+            <option value="1">1 puan</option>
+          </select>
+          <select id="study-type-filter" class="select-control" aria-label="Soru türü" onchange="applyStudyFilters()">
+            <option value="ALL">Her tür</option>
+            <option value="video">Videolu</option>
+            <option value="image_choice">Resimli</option>
+            <option value="number">Sayı yazmalı</option>
+            <option value="choice">Yalnız yazı</option>
+          </select>
+        </div>
+        <div id="study-q-list" class="sidebar-q-list"></div>
+      </aside>
+      <div id="study-question-container"></div>
     </section>
 
-    <!-- ═══════════════════════════════════════════════════════════
-         VIEW 3: EXAM SIMULATION (TÜV / DEKRA TABLET MODU)
-    ════════════════════════════════════════════════════════════ -->
     <section id="view-exam" class="view-section">
-      <!-- Exam Setup Card -->
-      <div id="exam-setup-view" class="card">
-        <h2 style="font-size:22px;font-weight:800;">🖥️ TÜV | DEKRA Resmi Sınav Simülasyonu</h2>
-        <p style="color:var(--muted);font-size:14px;margin-top:4px;">
-          Sınav salonundaki tablet kurallarıyla birebir aynı: Süreli (45 dk), en fazla 10 hata puanı ve iki adet 5 puanlık soru yanlışsa otomatik kalma kuralı.
-        </p>
-
-        <div class="exam-setup-grid">
-          <div class="exam-mode-option selected" data-mode="B" onclick="selectExamMode('B')">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:17px;">🚗 Klasse B Sınavı (Otomobil)</strong>
-              <span class="class-rule-pill">30 Soru</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);">20 Temel (Grundstoff) + 10 Klasse B sorusu</div>
-          </div>
-
-          <div class="exam-mode-option" data-mode="C" onclick="selectExamMode('C')">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:17px;">🚛 Klasse C Sınavı (Kamyon)</strong>
-              <span class="class-rule-pill">37 Soru</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);">10 Temel (Grundstoff) + 27 Klasse C sorusu</div>
-          </div>
-
-          <div class="exam-mode-option" data-mode="CE" onclick="selectExamMode('CE')">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:17px;">🚚 Klasse CE Sınavı (Tır)</strong>
-              <span class="class-rule-pill">30 Soru</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);">10 Temel (Grundstoff) + 20 Klasse CE sorusu</div>
-          </div>
-
-          <div class="exam-mode-option" data-mode="COMBO" onclick="selectExamMode('COMBO')">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:17px;color:var(--gold-ink);">🏆 B ➔ C ➔ CE Kombo Oturum (Gerçek Salon)</strong>
-              <span class="gold-badge">24,99 € Tek Oturum</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);">
-              Önce B (30), geçersen C (37), onu da geçersen CE (30) sınavına sırayla girersin!
-            </div>
-          </div>
-
-          <div class="exam-mode-option" data-mode="KOD95" onclick="selectExamMode('KOD95')" style="grid-column: 1 / -1; border-color: color-mix(in srgb, var(--gold) 45%, transparent);">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <strong style="font-size:17px;color:var(--accent-ink);">🎓 Kod 95 (IHK LKW Güterkraftverkehr) Resmi Sınav Simülasyonu</strong>
-              <span class="gold-badge">90 Dakika • %50 Geçme Barajı</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);">
-              IHK BKrFQG mevzuatına göre Bölüm 1 (Teknik & Yük), Bölüm 2 (Takograf & Sürüş Süreleri) ve Bölüm 3 (Sağlık & Lojistik) havuzundan 50 soru (~60 puan). En az %50 puan alan sınavı geçer!
-            </div>
-          </div>
+      <div id="exam-setup-view"><div id="sinav-kurulum" class="iki-sutun sinav"></div></div>
+      <div id="exam-active-view" style="display:none;">
+        <div class="soru-ust sinav-ust">
+          <button type="button" class="yuvar" onclick="sinavdanCik()" aria-label="Sınavı duraklat ve çık"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <span class="cubuk" aria-hidden="true"><i id="exam-progress-fill"></i></span>
+          <span id="exam-progress-sub"></span>
+          <b id="exam-timer" class="tuv-timer" aria-label="Kalan süre">45:00</b>
+          <button type="button" class="btn btn-outline" onclick="confirmFinishExam()">Bitir</button>
         </div>
-
-        <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
-          <button class="btn btn-gold" style="padding:14px 24px;font-size:15px;" onclick="startSelectedExam(false)">
-            🚀 Normal Sınav Başlat
-          </button>
-          <button class="btn btn-primary" style="padding:14px 24px;font-size:15px;" onclick="startSelectedExam(true)" title="Hiç çözmediğin ve yanlış yaptığın sorulara öncelik vererek resmi sınav kurar">
-            🧠 Zeki Sınav Başlat (Eksik Odaklı)
-          </button>
-          <button class="btn btn-outline" style="padding:14px 20px;font-size:14px;border-color:var(--red);color:var(--red-ink);" onclick="startMistakesExam()">
-            ⚡ Sadece Hatalarımdan Sınav Yap
-          </button>
-        </div>
+        <p id="exam-stage-title" class="sinav-adi"></p>
+        <div id="exam-question-body"></div>
+        <div class="gezgin"><h2>Bütün sorular</h2><div id="exam-pills-grid" class="tuv-q-pills"></div><p>Mavi: cevapladın. Sarı nokta: sonra bakacaksın.</p></div>
       </div>
-
-      <!-- Active Exam Tablet View -->
-      <div id="exam-active-view" class="tuv-tablet-frame" style="display:none;">
-        <div class="tuv-header">
-          <div class="tuv-header-left">
-            <span class="tuv-badge">TÜV | DEKRA</span>
-            <div>
-              <div id="exam-stage-title" style="font-weight:800;font-size:15px;">Klasse B Teorik Sınavı</div>
-              <div id="exam-progress-sub" style="font-size:12px;color:var(--accent-ink);">Soru 1 / 30 • Cevaplanan: 0</div>
-            </div>
-          </div>
-
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div id="exam-timer" class="tuv-timer">45:00</div>
-            <button class="btn btn-gold" style="padding:8px 14px;font-size:13px;" onclick="confirmFinishExam()">
-              🏁 Sınavı Bitir
-            </button>
-          </div>
-          <div class="sinav-ilerleme" aria-hidden="true"><div id="exam-progress-fill"></div></div>
-        </div>
-
-        <div id="exam-question-body" class="tuv-body"></div>
-
-        <div class="tuv-sheet-bar">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);">
-            <span>Soru Gezgini (Yeşil: Cevaplandı, Sarı: İşaretlendi)</span>
-            <div style="display:flex;gap:8px;">
-              <button class="btn btn-outline" style="padding:7px 14px;font-size:13px;" onclick="stepExamQuestion(-1)">← Önceki</button>
-              <button class="btn btn-primary" style="padding:7px 14px;font-size:13px;" onclick="stepExamQuestion(1)">Sonraki →</button>
-            </div>
-          </div>
-          <div id="exam-pills-grid" class="tuv-q-pills"></div>
-        </div>
-      </div>
-
-      <!-- Exam Result View -->
       <div id="exam-result-view" style="display:none;"></div>
     </section>
 
-    <!-- ═══════════════════════════════════════════════════════════
-         VIEW 4: CHEATSHEET (FORMÜLLER, KAMYON/TIR KURALLARI & SÖZLÜK)
-    ════════════════════════════════════════════════════════════ -->
     <section id="view-cheatsheet" class="view-section">
-      <div class="rehber-duzen">
-        <nav class="rehber-nav" aria-label="Rehber konuları"><button type="button" class="rehber-sekme" data-bolum="sayilar" onclick="rehberSec('sayilar')"><span class="rehber-ikon" aria-hidden="true">🔢</span><span class="rehber-ad">Sayılar<small>Yazarak cevaplananlar</small></span></button><button type="button" class="rehber-sekme" data-bolum="levhalar" onclick="rehberSec('levhalar')"><span class="rehber-ikon" aria-hidden="true">🪧</span><span class="rehber-ad">Levhalar<small>Resimli kartlar</small></span></button><button type="button" class="rehber-sekme" data-bolum="mesafe" onclick="rehberSec('mesafe')"><span class="rehber-ikon" aria-hidden="true">📐</span><span class="rehber-ad">Fren mesafesi<small>Hız ve metre hesabı</small></span></button><button type="button" class="rehber-sekme" data-bolum="kamyon" onclick="rehberSec('kamyon')"><span class="rehber-ikon" aria-hidden="true">🚛</span><span class="rehber-ad">Kamyon kuralları<small>C ve CE sınıfı</small></span></button><button type="button" class="rehber-sekme" data-bolum="kelimeler" onclick="rehberSec('kelimeler')"><span class="rehber-ikon" aria-hidden="true">🔤</span><span class="rehber-ad">Almanca kelimeler<small>Sınavda sık geçenler</small></span></button></nav>
-        <div class="rehber-icerik">
-          <article class="card rehber-bolum" data-bolum="sayilar" id="sayi-karti">
+      <div id="rehber-raf" class="rehber"></div>
+      <div id="rehber-icerik" class="rehber-icerik" hidden>
+        <button type="button" class="geri" onclick="switchView('cheatsheet')"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Rehber</button>
+          <article class="kutu rehber-bolum" data-bolum="sayilar" id="sayi-karti">
             <h2>Sayılar</h2>
             <p class="rehber-giris">Çoğu formülle değil, ezberle bulunur. Bir konuyu aç, önce ana cümlesini öğren.</p>
             <div id="sayi-icerik"></div>
           </article>
-
-          <article class="card rehber-bolum" data-bolum="levhalar" hidden>
+          <article class="kutu rehber-bolum" data-bolum="levhalar">
             <h2>Levhalar ve göstergeler</h2>
             <p class="rehber-giris">Resme bak, cevabı düşün, sonra karta dokun.</p>
             <input id="sign-search-inp" type="search" class="input-control rehber-ara" placeholder="Levha ya da kelime ara…" aria-label="Kartlarda ara" oninput="kartSiniri = KART_ADIM; renderSignFlashcards()" />
@@ -373,21 +119,19 @@
             <div id="sign-flashcards-grid" class="levha-grid"></div>
             <div id="sign-devam"></div>
           </article>
-
-          <article class="card rehber-bolum" data-bolum="mesafe" hidden>
+          <article class="kutu rehber-bolum" data-bolum="mesafe">
             <h2>Fren mesafesi</h2>
             <p class="rehber-giris">Hızı kaydır; aracın kaç metrede durduğunu ve hesabın nasıl yapıldığını gör.</p>
             <div id="mesafe-icerik"></div>
           </article>
-
-          <article class="card rehber-bolum" data-bolum="kamyon" hidden>
+          <article class="kutu rehber-bolum" data-bolum="kamyon">
             <h2>Kamyon kuralları</h2>
             <p class="rehber-giris">7,5 tonun üstünde kurallar sıkılaşır; iki sütunu karşılaştır.</p>
             <div class="rk-tablo">
               <div class="rk-satir rk-bas"><div></div><div>3,5 – 7,5 ton</div><div>7,5 tonun üstü</div></div>
-              <div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🛣️</span>Şehir dışı en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b><small>Römorkluysa 60</small></div><div class="rk-deger"><b>60 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🏎️</span>Otoyolda en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b></div><div class="rk-deger"><b>80 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">↔️</span>Otoyolda takip mesafesi</div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🌫️</span>Görüş 50 metreden azsa</div><div class="rk-deger"><b>50 km/sa</b></div><div class="rk-deger"><b>50 km/sa</b><small>Sollamak da yasak</small></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">📅</span>Pazar ve tatil yasağı</div><div class="rk-deger"><b>0–22</b><small>Yalnız römorkluysa</small></div><div class="rk-deger"><b>0–22</b><small>Ticari taşımada</small></div></div>
+              <div class="rk-satir"><div class="rk-ad">Şehir dışı en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b><small>Römorkluysa 60</small></div><div class="rk-deger"><b>60 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad">Otoyolda en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b></div><div class="rk-deger"><b>80 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad">Otoyolda takip mesafesi</div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div></div><div class="rk-satir"><div class="rk-ad">Görüş 50 metreden azsa</div><div class="rk-deger"><b>50 km/sa</b></div><div class="rk-deger"><b>50 km/sa</b><small>Sollamak da yasak</small></div></div><div class="rk-satir"><div class="rk-ad">Pazar ve tatil yasağı</div><div class="rk-deger"><b>0–22</b><small>Yalnız römorkluysa</small></div><div class="rk-deger"><b>0–22</b><small>Ticari taşımada</small></div></div>
             </div>
-            <h3>⏱️ Sürüş ve dinlenme</h3>
+            <h3>Sürüş ve dinlenme</h3>
             <div class="rk-sure">
               <div><b>4,5 saat</b><span>Mola vermeden en uzun sürüş</span></div>
               <div><b>45 dakika</b><span>Ardından mola; 15 + 30 diye bölünebilir</span></div>
@@ -395,71 +139,42 @@
               <div><b>45 saat</b><span>Normal haftalık dinlenme</span></div>
             </div>
           </article>
-
-          <article class="card rehber-bolum" data-bolum="kelimeler" hidden>
+          <article class="kutu rehber-bolum" data-bolum="kelimeler">
             <h2>Almanca kelimeler</h2>
             <p class="rehber-giris">Almanca metinlerde ve levhaların adında en çok karşına çıkanlar.</p>
             <ul class="kelime-liste"><li><b lang="de">Vorfahrt / Vorrang</b><span>Geçiş önceliği</span><small>Kavşak sorularında, çoğu 5 puanlık</small></li><li><b lang="de">Rechts vor links</b><span>Sağdan gelen önce geçer</span><small>Levhasız ve ışıksız kavşaklarda</small></li><li><b lang="de">Abknickende Vorfahrtstraße</b><span>Kıvrılan ana yol</span><small>Ana yolu izlerken de sinyal verilir</small></li><li><b lang="de">Zulässige Gesamtmasse (zGM)</b><span>İzin verilen toplam ağırlık</span><small>Kamyon resimli levhalarda ton sınırı buna göre</small></li><li><b lang="de">Tatsächliche Masse</b><span>Gerçek, o anki ağırlık</span><small>Üzerinde yalnız “5,5t” yazan levha</small></li><li><b lang="de">Stützlast</b><span>Çeki demirine binen yük</span><small>Römork ve yükleme soruları</small></li><li><b lang="de">Achslast</b><span>Dingil (aks) ağırlığı</span><small>“2t” ve dingil resimli levha</small></li><li><b lang="de">Vorstehende Ladung</b><span>Araçtan taşan yük</span><small>Arkadan 1 metreyi geçerse işaretlenir</small></li><li><b lang="de">Unterfahrschutz</b><span>Arkadan çarpma koruması</span><small>Kamyon ve römorkun arkasındaki çubuk</small></li><li><b lang="de">Druckluftbremsanlage</b><span>Havalı fren sistemi</span><small>Kırmızı hat besleme, sarı hat fren</small></li><li><b lang="de">Grundstoff / Zusatzstoff</b><span>Temel sorular / sınıfa özel sorular</span><small>Her sınavda ikisi birlikte çıkar</small></li></ul>
           </article>
-        </div>
       </div>
     </section>
 
-    <!-- ═══════════════════════════════════════════════════════════
-         VIEW 5: STATS, CLOUD DEPLOY & DATA BACKUP
-    ════════════════════════════════════════════════════════════ -->
     <section id="view-stats" class="view-section">
-      <div class="card senkron-kart" id="senkron-kart" style="margin-bottom:16px;">
-        <h2 style="font-size:20px;font-weight:800;">📱 Cihazlar arası senkron</h2>
-        <div id="senkron-icerik"></div>
-      </div>
-      <div class="card" style="margin-bottom:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-          <div>
-            <h2 style="font-size:20px;font-weight:800;">📊 Leitner Kutu Sistemi & Sınıflara Göre İlerlemen</h2>
-            <p style="font-size:13px;color:var(--muted);">Bir soruyu <b>3 kez üst üste doğru</b> yaptığında 🟩 Tam Öğrenildi (Kutu 3) statüsüne geçer.</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-outline" onclick="exportProgressData()">💾 İlerlememi Yedekle (JSON)</button>
-            <button class="btn btn-outline" onclick="triggerImportProgress()">📂 Yedek Yükle</button>
-            <input id="import-file-input" type="file" accept=".json" style="display:none" onchange="importProgressData(event)" />
-            <button class="btn btn-outline" style="color:var(--red-ink);border-color:var(--red);" onclick="resetAllProgress()">🗑️ Sıfırla</button>
-            <button class="btn btn-outline" onclick="kilitCikis()" title="Bu cihazda kilidi kapatır; tekrar açmak için şifre gerekir. İlerleme silinmez.">🚪 Kilidi Kapat</button>
+      <div class="iki-sutun ilerleme">
+        <div id="ilerleme-ozet"></div>
+        <div>
+          <div id="ilerleme-zayif"></div>
+          <h2>Ayarlar</h2>
+          <div class="kutu ayarlar">
+            <div><span>Tema</span><div class="secmeli" role="group" aria-label="Tema"><button type="button" data-tema-sec="" onclick="temaSec('')">Cihaz</button><button type="button" data-tema-sec="acik" onclick="temaSec('acik')">Açık</button><button type="button" data-tema-sec="koyu" onclick="temaSec('koyu')">Koyu</button></div></div>
+            <div><span>Günlük hedef</span><div id="hedef-sec" class="secmeli" role="group" aria-label="Günlük hedef"></div></div>
+            <div><span>Almanca metni hep göster</span><button type="button" id="global-de-btn" class="anahtar" role="switch" aria-checked="false" aria-label="Almanca metni hep göster" onclick="toggleGlobalGerman()"></button></div>
           </div>
         </div>
-
-        <div id="stats-breakdown-container" style="margin-top:18px;"></div>
-      </div>
-
-      <div class="card">
-        <h3 style="font-size:17px;font-weight:800;margin-bottom:12px;">📝 Son Deneme Sınavı Geçmişin</h3>
-        <div id="exam-history-list"></div>
+        <section id="senkron-kart"><h2>Telefon ve bilgisayarı eşitle</h2><div class="kutu ic"><div id="senkron-icerik"></div></div></section>
+        <section><h2>Yedek ve kilit</h2><div class="kutu gecmis">
+          <button type="button" onclick="exportProgressData()"><span>İlerlememi dosyaya kaydet</span><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button type="button" onclick="triggerImportProgress()"><span>Dosyadan geri yükle</span><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button type="button" onclick="kilitCikis()"><span>Bu cihazı kilitle<small>İlerlemen silinmez; açmak için şifre gerekir</small></span><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button type="button" class="tehlikeli" onclick="resetAllProgress()"><span>İlerlememi sıfırla</span><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div><input id="import-file-input" type="file" accept=".json" hidden onchange="importProgressData(event)" /></section>
       </div>
     </section>
-  </div>
+  </main>
 
-  <!-- ── MOBILE BOTTOM NAVIGATION ── -->
-  <nav class="bottom-nav">
-    <button class="bottom-nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">
-      <span class="ico">🏠</span>
-      <span>Ana</span>
-    </button>
-    <button class="bottom-nav-btn" data-view="study" onclick="switchView('study')">
-      <span class="ico">📚</span>
-      <span>Çalış</span>
-    </button>
-    <button class="bottom-nav-btn" data-view="exam" onclick="switchView('exam')">
-      <span class="ico">🖥️</span>
-      <span>Sınav</span>
-    </button>
-    <button class="bottom-nav-btn" data-view="cheatsheet" onclick="switchView('cheatsheet')">
-      <span class="ico">📐</span>
-      <span>Rehber</span>
-    </button>
-    <button class="bottom-nav-btn" data-view="stats" onclick="switchView('stats')">
-      <span class="ico">📊</span>
-      <span>İstatistik</span>
-    </button>
+  <nav class="bottom-nav" aria-label="Menü">
+    <button type="button" class="bottom-nav-btn active" data-view="dashboard" onclick="switchView('dashboard')"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>Ana</button>
+    <button type="button" class="bottom-nav-btn" data-view="konular" onclick="switchView('konular')"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Çalış</button>
+    <button type="button" class="bottom-nav-btn" data-view="exam" onclick="switchView('exam')"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Sınav</button>
+    <button type="button" class="bottom-nav-btn" data-view="cheatsheet" onclick="switchView('cheatsheet')"><svg class="ik" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M12 5h6l2.500 2.500L18 10h-6M12 11H6l-2.500 2.500L6 16h6"/></svg>Rehber</button>
   </nav>
 
   <!-- ── IMAGE LIGHTBOX MODAL ── -->
@@ -472,6 +187,7 @@
   </div>
 
   <!-- kilit.js: şifreli soruları çözer, sonra app.js'i yükler (yerel kaynak klasöründe düz dosyaları yükler). -->
-  <script src="kilit.js?v=41"></script>
+  <script src="kilit.js?v=42"></script>
 </body>
 </html>
+
