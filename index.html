@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=39" />
+  <link rel="stylesheet" href="styles.css?v=40" />
   <script>try{var t=localStorage.getItem("FAHRSCHULE_TEMA");if(t==="acik"||t==="koyu")document.documentElement.dataset.tema=t;}catch(e){}</script>
 </head>
 <body>
@@ -358,140 +358,53 @@
          VIEW 4: CHEATSHEET (FORMÜLLER, KAMYON/TIR KURALLARI & SÖZLÜK)
     ════════════════════════════════════════════════════════════ -->
     <section id="view-cheatsheet" class="view-section">
-      <div class="card" id="sayi-karti" style="margin-bottom:16px;">
-        <h2 style="font-size:21px;font-weight:800;">🔢 Sayılar: cevabı yazılan sorular</h2>
-        <p style="font-size:13px;color:var(--muted);margin-top:4px;">Çoğu formülle değil, ezberle bulunur. Tek tek ezberleme: her konunun bir ana cümlesi var, önce onu öğren.</p>
-        <div id="sayi-icerik"></div>
-      </div>
+      <div class="rehber-duzen">
+        <nav class="rehber-nav" aria-label="Rehber konuları"><button type="button" class="rehber-sekme" data-bolum="sayilar" onclick="rehberSec('sayilar')"><span class="rehber-ikon" aria-hidden="true">🔢</span><span class="rehber-ad">Sayılar<small>Yazarak cevaplananlar</small></span></button><button type="button" class="rehber-sekme" data-bolum="levhalar" onclick="rehberSec('levhalar')"><span class="rehber-ikon" aria-hidden="true">🪧</span><span class="rehber-ad">Levhalar<small>Resimli kartlar</small></span></button><button type="button" class="rehber-sekme" data-bolum="mesafe" onclick="rehberSec('mesafe')"><span class="rehber-ikon" aria-hidden="true">📐</span><span class="rehber-ad">Fren mesafesi<small>Hız ve metre hesabı</small></span></button><button type="button" class="rehber-sekme" data-bolum="kamyon" onclick="rehberSec('kamyon')"><span class="rehber-ikon" aria-hidden="true">🚛</span><span class="rehber-ad">Kamyon kuralları<small>C ve CE sınıfı</small></span></button><button type="button" class="rehber-sekme" data-bolum="kelimeler" onclick="rehberSec('kelimeler')"><span class="rehber-ikon" aria-hidden="true">🔤</span><span class="rehber-ad">Almanca kelimeler<small>Sınavda sık geçenler</small></span></button></nav>
+        <div class="rehber-icerik">
+          <article class="card rehber-bolum" data-bolum="sayilar" id="sayi-karti">
+            <h2>Sayılar</h2>
+            <p class="rehber-giris">Çoğu formülle değil, ezberle bulunur. Bir konuyu aç, önce ana cümlesini öğren.</p>
+            <div id="sayi-icerik"></div>
+          </article>
 
-      <div class="card" style="margin-bottom:16px;">
-        <h2 style="font-size:21px;font-weight:800;">📐 Mesafe Formülleri & Hesaplayıcı</h2>
-        <p style="font-size:13px;color:var(--muted);margin-top:4px;">
-          Yalnız hız, fren ve duruş mesafesi soruları bu formüllerle çözülür. Diğer sayılar yukarıdaki Sayılar bölümünde.
-        </p>
+          <article class="card rehber-bolum" data-bolum="levhalar" hidden>
+            <h2>Levhalar ve göstergeler</h2>
+            <p class="rehber-giris">Resme bak, cevabı düşün, sonra karta dokun.</p>
+            <input id="sign-search-inp" type="search" class="input-control rehber-ara" placeholder="Levha ya da kelime ara…" aria-label="Kartlarda ara" oninput="kartSiniri = KART_ADIM; renderSignFlashcards()" />
+            <div id="sign-gruplar" class="sign-gruplar" role="group" aria-label="Kart konusu"></div>
+            <p id="sign-kart-sayisi" class="rehber-sayac" role="status"></p>
+            <div id="sign-flashcards-grid" class="levha-grid"></div>
+            <div id="sign-devam"></div>
+          </article>
 
-        <div class="formula-grid">
-          <div class="formula-card">
-            <strong style="color:var(--accent-ink);">1. Reaksiyon Mesafesi (Reaktionsweg)</strong>
-            <div class="formula-eq">(Hız ÷ 10) × 3 = metre</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ (50÷10)×3 = <b>15 metre</b> (1 saniyede alınan yol).</p>
-          </div>
+          <article class="card rehber-bolum" data-bolum="mesafe" hidden>
+            <h2>Fren mesafesi</h2>
+            <p class="rehber-giris">Hızı kaydır; aracın kaç metrede durduğunu ve hesabın nasıl yapıldığını gör.</p>
+            <div id="mesafe-icerik"></div>
+          </article>
 
-          <div class="formula-card">
-            <strong style="color:var(--gold-ink);">2. Normal Fren Mesafesi (Bremsweg)</strong>
-            <div class="formula-eq">(Hız ÷ 10) × (Hız ÷ 10) = metre</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 5 × 5 = <b>25 metre</b>. (Hız 2 katına çıkarsa fren mesafesi 4 katına çıkar!)</p>
-          </div>
+          <article class="card rehber-bolum" data-bolum="kamyon" hidden>
+            <h2>Kamyon kuralları</h2>
+            <p class="rehber-giris">7,5 tonun üstünde kurallar sıkılaşır; iki sütunu karşılaştır.</p>
+            <div class="rk-tablo">
+              <div class="rk-satir rk-bas"><div></div><div>3,5 – 7,5 ton</div><div>7,5 tonun üstü</div></div>
+              <div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🛣️</span>Şehir dışı en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b><small>Römorkluysa 60</small></div><div class="rk-deger"><b>60 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🏎️</span>Otoyolda en yüksek hız</div><div class="rk-deger"><b>80 km/sa</b></div><div class="rk-deger"><b>80 km/sa</b></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">↔️</span>Otoyolda takip mesafesi</div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div><div class="rk-deger"><b>50 m</b><small>50 km/sa üstündeyken</small></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">🌫️</span>Görüş 50 metreden azsa</div><div class="rk-deger"><b>50 km/sa</b></div><div class="rk-deger"><b>50 km/sa</b><small>Sollamak da yasak</small></div></div><div class="rk-satir"><div class="rk-ad"><span aria-hidden="true">📅</span>Pazar ve tatil yasağı</div><div class="rk-deger"><b>0–22</b><small>Yalnız römorkluysa</small></div><div class="rk-deger"><b>0–22</b><small>Ticari taşımada</small></div></div>
+            </div>
+            <h3>⏱️ Sürüş ve dinlenme</h3>
+            <div class="rk-sure">
+              <div><b>4,5 saat</b><span>Mola vermeden en uzun sürüş</span></div>
+              <div><b>45 dakika</b><span>Ardından mola; 15 + 30 diye bölünebilir</span></div>
+              <div><b>9 saat</b><span>Günlük sürüş; haftada iki kez 10 saat olabilir</span></div>
+              <div><b>45 saat</b><span>Normal haftalık dinlenme</span></div>
+            </div>
+          </article>
 
-          <div class="formula-card">
-            <strong style="color:var(--red-ink);">3. Tehlike Freni (Gefahrbremsung)</strong>
-            <div class="formula-eq">Normal Fren Mesafesi ÷ 2</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 25 ÷ 2 = <b>12,5 metre</b>.</p>
-          </div>
-
-          <div class="formula-card">
-            <strong style="color:var(--green-ink);">4. Duruş Mesafesi (Anhalteweg)</strong>
-            <div class="formula-eq">Reaksiyon Mesafesi + Fren Mesafesi</div>
-            <p style="font-size:12px;color:var(--muted);">Örnek: 50 km/sa hızda ➔ 15 + 25 = <b>40 metre</b>.</p>
-          </div>
+          <article class="card rehber-bolum" data-bolum="kelimeler" hidden>
+            <h2>Almanca kelimeler</h2>
+            <p class="rehber-giris">Almanca metinlerde ve levhaların adında en çok karşına çıkanlar.</p>
+            <ul class="kelime-liste"><li><b lang="de">Vorfahrt / Vorrang</b><span>Geçiş önceliği</span><small>Kavşak sorularında, çoğu 5 puanlık</small></li><li><b lang="de">Rechts vor links</b><span>Sağdan gelen önce geçer</span><small>Levhasız ve ışıksız kavşaklarda</small></li><li><b lang="de">Abknickende Vorfahrtstraße</b><span>Kıvrılan ana yol</span><small>Ana yolu izlerken de sinyal verilir</small></li><li><b lang="de">Zulässige Gesamtmasse (zGM)</b><span>İzin verilen toplam ağırlık</span><small>Kamyon resimli levhalarda ton sınırı buna göre</small></li><li><b lang="de">Tatsächliche Masse</b><span>Gerçek, o anki ağırlık</span><small>Üzerinde yalnız “5,5t” yazan levha</small></li><li><b lang="de">Stützlast</b><span>Çeki demirine binen yük</span><small>Römork ve yükleme soruları</small></li><li><b lang="de">Achslast</b><span>Dingil (aks) ağırlığı</span><small>“2t” ve dingil resimli levha</small></li><li><b lang="de">Vorstehende Ladung</b><span>Araçtan taşan yük</span><small>Arkadan 1 metreyi geçerse işaretlenir</small></li><li><b lang="de">Unterfahrschutz</b><span>Arkadan çarpma koruması</span><small>Kamyon ve römorkun arkasındaki çubuk</small></li><li><b lang="de">Druckluftbremsanlage</b><span>Havalı fren sistemi</span><small>Kırmızı hat besleme, sarı hat fren</small></li><li><b lang="de">Grundstoff / Zusatzstoff</b><span>Temel sorular / sınıfa özel sorular</span><small>Her sınavda ikisi birlikte çıkar</small></li></ul>
+          </article>
         </div>
-
-        <!-- Canlı Hesaplayıcı -->
-        <div style="margin-top:16px;background:var(--bg);border:1px solid var(--border-light);border-radius:12px;padding:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <label style="font-weight:800;font-size:14px;">⚡ Canlı Hız Testi (km/sa):</label>
-            <input id="calc-speed-inp" type="number" value="50" min="10" max="200" step="10" class="input-control" style="width:100px;font-size:18px;font-weight:800;text-align:center;" oninput="updateFormulaCalc()" />
-          </div>
-          <div id="calc-speed-results" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;"></div>
-        </div>
-      </div>
-
-      <!-- C ve CE Ağır Vasıta Kritik Özet Tablosu -->
-      <div class="card" style="margin-bottom:16px;">
-        <h2 style="font-size:20px;font-weight:800;">🚛 Klasse C & CE (Kamyon / Tır) Hayati Rakamlar Özeti</h2>
-        <div class="table-scroll-wrap">
-        <table class="dict-table">
-          <thead>
-            <tr>
-              <th>Kural / Durum</th>
-              <th>3,5t – 7,5t Arası Kamyon/Katar</th>
-              <th>7,5 Ton Üzeri Kamyon / CE Tır</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><b>Yerleşim Yeri Dışı (Landstraße) Maks. Hız</b></td>
-              <td><b>80 km/sa</b></td>
-              <td><b>60 km/sa</b></td>
-            </tr>
-            <tr>
-              <td><b>Otoyol (Autobahn) Maks. Hız</b></td>
-              <td><b>80 km/sa</b></td>
-              <td><b>80 km/sa</b></td>
-            </tr>
-            <tr>
-              <td><b>Otoyolda Minimum Takip Mesafesi</b></td>
-              <td>50 km/sa hızın üzerinde en az <b>50 metre</b></td>
-              <td>50 km/sa hızın üzerinde en az <b>50 metre</b></td>
-            </tr>
-            <tr>
-              <td><b>Görüş Mesafesi &lt; 50m (Sis/Kar/Yağmur)</b></td>
-              <td>Maks. <b>50 km/sa</b></td>
-              <td>Maks. <b>50 km/sa</b> + Sollama YASAK</td>
-            </tr>
-            <tr>
-              <td><b>Pazar & Resmi Tatil Sürüş Yasağı (Sonntagsfahrverbot)</b></td>
-              <td>Ticari römork takılıysa <b>00:00 – 22:00</b> yasak</td>
-              <td>7,5t üstü tüm ticari kamyonlara <b>00:00 – 22:00</b> yasak</td>
-            </tr>
-            <tr>
-              <td><b>Takograf (Sürüş & Mola Süreleri)</b></td>
-              <td>4,5 saat sürüş sonrası <b>45 dk mola</b> (15+30 dk bölünebilir)</td>
-              <td>Günlük maks. <b>9 saat</b> (haftada 2 kez 10 saat)</td>
-            </tr>
-          </tbody>
-        </table>
-        </div>
-      </div>
-
-      <!-- Almanca - Türkçe Kritik Terimler Sözlüğü -->
-      <div class="card" style="margin-bottom:16px;">
-        <h2 style="font-size:20px;font-weight:800;">🇩🇪 🇹🇷 Sınavda En Çok Çıkan Almanca Anahtar Kelimeler</h2>
-        <div class="table-scroll-wrap">
-        <table class="dict-table">
-          <thead>
-            <tr>
-              <th>Almanca Terim</th>
-              <th>Türkçe Karşılığı</th>
-              <th>Sınav İpucu (Nerede Çıkar?)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td><b>Grundstoff / Zusatzstoff</b></td><td>Temel Bilgiler / Sınıfa Özel Ek Sorular</td><td>Her sınavda temel + sınıfa özel soru birleşir</td></tr>
-            <tr><td><b>Vorfahrt / Vorrang</b></td><td>Geçiş Üstünlüğü / Öncelik Hakkı</td><td>Kavşak sorularında (5 Puanlık sorular!)</td></tr>
-            <tr><td><b>Rechts vor links</b></td><td>Sağdan gelen soldan gelenden önce geçer</td><td>Tabelasız ve ışıksız eşdeğer kavşaklar</td></tr>
-            <tr><td><b>Abknickende Vorfahrtstraße</b></td><td>Kıvrılan (Yön Değiştiren) Ana Yol</td><td>Ana yoldan ayrılırken sinyal vermek zorunludur</td></tr>
-            <tr><td><b>Zulässige Gesamtmasse (zGM)</b></td><td>İzin Verilen Azami Yüklü Ağırlık</td><td>Kamyon tabelalarında tonaj sınırını belirler</td></tr>
-            <tr><td><b>Tatsächliche Masse</b></td><td>Gerçek (O Anki Tartılan) Ağırlık</td><td>Köprü üstü veya kırmızı yuvarlak içinde "5,5t" levhası</td></tr>
-            <tr><td><b>Stützlast / Achslast</b></td><td>Çeki Demiri Dikey Yükü / Dingil Ağırlığı</td><td>CE römork ve yükleme sorularında sık çıkar</td></tr>
-            <tr><td><b>Unterfahrschutz / Vorstechende Ladung</b></td><td>Arkadan Çarpma Koruması / Taşan Yük</td><td>Yük arkadan 1m'den fazla taşarsa kırmızı bayrak/ışık</td></tr>
-            <tr><td><b>Druckluftbremsanlage</b></td><td>Havalı Fren Sistemi (Kamyon/Tır)</td><td>Vorrat (Besleme - Kırmızı) ve Bremsleitung (Sarı)</td></tr>
-          </tbody>
-        </table>
-        </div>
-      </div>
-
-      <!-- Görsel Trafik Levhaları & Kamyon Göstergeleri Flashcard Galerisi -->
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div>
-            <h2 style="font-size:20px;font-weight:800;">🪧 Görsel Trafik Levhaları & Gösterge Kartları <span id="sign-kart-sayisi"></span></h2>
-            <p style="font-size:13px;color:var(--muted);">Kartın üzerine tıklayarak cevabını açıp kapatabilir veya doğrudan o soruya gidebilirsin.</p>
-          </div>
-          <input id="sign-search-inp" type="search" class="input-control" style="max-width:260px;" placeholder="Levha veya kelime ara..." oninput="renderSignFlashcards()" />
-        </div>
-        <div id="sign-gruplar" class="sign-gruplar" role="group" aria-label="Kart konusu"></div>
-        <div id="sign-flashcards-grid" class="formula-grid" style="margin-top:14px;"></div>
       </div>
     </section>
 
@@ -562,6 +475,6 @@
   </div>
 
   <!-- kilit.js: şifreli soruları çözer, sonra app.js'i yükler (yerel kaynak klasöründe düz dosyaları yükler). -->
-  <script src="kilit.js?v=39"></script>
+  <script src="kilit.js?v=40"></script>
 </body>
 </html>

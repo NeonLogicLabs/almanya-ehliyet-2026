@@ -119,7 +119,6 @@ onAppReady(() => {
   updateGlobalDEButton();
   refreshDashboard();
   applyStudyFilters();
-  updateFormulaCalc();
 
   if ('serviceWorker' in navigator) {
     const hadController = !!navigator.serviceWorker.controller;
@@ -299,9 +298,7 @@ function switchView(viewName, highlightTabName = null, secenek = {}) {
   if (viewName === 'exam') sinavDevamKutusu();
   if (viewName === 'stats') renderStatsView();
   if (viewName === 'cheatsheet') {
-    updateFormulaCalc();
-    renderSayilar();
-    renderSignFlashcards();
+    rehberSec(rehberBolum, false);
   }
   if (typeof secenek.y === 'number') {
     // Geri tuşuyla dönüldü: o ekrandaki eski kaydırma konumuna dön
@@ -2377,22 +2374,65 @@ function returnToExamSetup() {
 }
 
 // ── Cheatsheet Interactive Formula Calculator ────────────────────────────
-function updateFormulaCalc() {
-  const inp = document.getElementById('calc-speed-inp');
-  const out = document.getElementById('calc-speed-results');
-  if (!inp || !out) return;
-  const v = Math.max(0, Number(inp.value) || 0);
-  const reaktion = (v / 10) * 3;
-  const brems = (v / 10) * (v / 10);
-  const gefahr = brems / 2;
-  const anhalte = reaktion + brems;
+// ── Rehber (v40) ── aynı anda tek konu görünür
+const REHBER_KEY = 'FAHRSCHULE_REHBER_BOLUM_V1';
+let rehberBolum = (() => { try { return localStorage.getItem(REHBER_KEY) || 'sayilar'; } catch (_) { return 'sayilar'; } })();
+function rehberSec(bolum, kaydir = true) {
+  if (!document.querySelector(`.rehber-bolum[data-bolum="${bolum}"]`)) bolum = 'sayilar';
+  rehberBolum = bolum;
+  try { localStorage.setItem(REHBER_KEY, bolum); } catch (_) {}
+  document.querySelectorAll('.rehber-bolum').forEach(b => { b.hidden = b.dataset.bolum !== bolum; });
+  document.querySelectorAll('.rehber-sekme').forEach(b => {
+    const secili = b.dataset.bolum === bolum;
+    b.classList.toggle('secili', secili);
+    if (secili) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    const nav = b.parentElement;
+    if (secili && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
+  });
+  if (bolum === 'sayilar') renderSayilar();
+  if (bolum === 'levhalar') renderSignFlashcards();
+  if (bolum === 'mesafe') renderMesafe();
+  if (kaydir) window.scrollTo({ top: 0 });
+}
 
-  out.innerHTML = `
-    <span>🏃 Reaksiyon: <b style="color:var(--accent-ink);">${reaktion.toFixed(1).replace('.0','')} m</b></span>
-    <span>🛑 Normal Fren: <b style="color:var(--gold-ink);">${brems.toFixed(1).replace('.0','')} m</b></span>
-    <span>⚠️ Tehlike Freni: <b style="color:var(--red-ink);">${gefahr.toFixed(1).replace('.0','')} m</b></span>
-    <span>🏁 Toplam Duruş: <b style="color:var(--green-ink);">${anhalte.toFixed(1).replace('.0','')} m</b></span>
-  `;
+let mesafeHiz = 50, mesafeTehlike = false;
+function mesafeAyarla(hiz, tehlike = mesafeTehlike) {
+  mesafeHiz = Math.min(130, Math.max(10, Number(hiz) || 50)); mesafeTehlike = tehlike;
+  mesafeGuncelle();
+}
+function renderMesafe() {
+  const kap = document.getElementById('mesafe-icerik');
+  if (!kap) return;
+  kap.innerHTML = `
+    <div class="mesafe-ust"><output id="mesafe-hiz"></output>
+      <input id="mesafe-kaydir" type="range" min="10" max="130" step="10" value="${mesafeHiz}" aria-label="Hız" oninput="mesafeAyarla(this.value)" /></div>
+    <div class="sayi-dugmeler" role="group" aria-label="Fren türü">
+      <button type="button" class="hedef-btn mesafe-fren" onclick="mesafeAyarla(mesafeHiz, false)">Normal fren</button>
+      <button type="button" class="hedef-btn mesafe-fren" onclick="mesafeAyarla(mesafeHiz, true)">Tehlike freni</button></div>
+    <div class="mesafe-yol" id="mesafe-yol" role="img"><span class="mesafe-araba" aria-hidden="true">🚗</span><i class="tepki"></i><i class="fren"></i></div>
+    <div class="mesafe-olcek" aria-hidden="true"><span>0 m</span><span>50</span><span>100</span><span>150</span><span>200</span></div>
+    <div class="mesafe-adimlar" id="mesafe-adimlar"></div>
+    <p class="sayi-ipucu" style="margin-top:14px;">💡 Hızın sonundaki sıfırı at, kalan sayıyla hesapla. Hız iki katına çıkınca fren mesafesi dört katına çıkar.</p>
+    <div class="sayi-dugmeler"><button class="btn btn-primary" type="button" onclick="sayiSinifSec('Klasse B'); sayiSorulariniCoz('hesap')">✍️ Bu hesabın sorularını çöz</button></div>`;
+  mesafeGuncelle();
+}
+function mesafeGuncelle() {
+  const yol = document.getElementById('mesafe-yol');
+  if (!yol) return;
+  const n = mesafeHiz / 10, tepki = n * 3, fren = n * n / (mesafeTehlike ? 2 : 1), durus = tepki + fren;
+  const y = x => String(+x.toFixed(1)).replace('.', ',');
+  const kaydir = document.getElementById('mesafe-kaydir'); if (kaydir && Number(kaydir.value) !== mesafeHiz) kaydir.value = mesafeHiz;
+  document.getElementById('mesafe-hiz').innerHTML = `<b>${mesafeHiz}</b> km/sa`;
+  yol.querySelector('.tepki').style.width = tepki / 2.1 + '%';
+  yol.querySelector('.fren').style.width = fren / 2.1 + '%';
+  yol.setAttribute('aria-label', `${mesafeHiz} km/sa hızda duruş mesafesi ${y(durus)} metre`);
+  document.querySelectorAll('.mesafe-fren').forEach((b, i) => { const sec = !!i === mesafeTehlike; b.classList.toggle('secili', sec); b.setAttribute('aria-pressed', sec); });
+  const kutu = (sinif, ad, hesap, sonuc, not) => `<div class="${sinif}"><h3>${ad}</h3><p>${hesap}</p><b>${sonuc} m</b><small>${not}</small></div>`;
+  document.getElementById('mesafe-adimlar').innerHTML =
+    kutu('tepki', 'Tepki', `${n} × 3`, y(tepki), 'Frene basana kadar giden yol')
+    + kutu('fren', mesafeTehlike ? 'Tehlike freni' : 'Fren', `${n} × ${n}${mesafeTehlike ? ' ÷ 2' : ''}`, y(fren), mesafeTehlike ? 'Var gücünle basınca yarısı' : 'Frene bastıktan sonra')
+    + kutu('durus', 'Duruş', `${y(tepki)} + ${y(fren)}`, y(durus), 'İkisinin toplamı')
+    + (mesafeHiz > 50 ? kutu('takip', 'Takip mesafesi', `${mesafeHiz} ÷ 2`, y(mesafeHiz / 2), 'Şehir dışında hızın yarısı') : '');
 }
 
 // ── Sayılar bölümü (v39) ── sayı sorularını konu ailesi hâlinde öğretir (veri: window.SAYI_GRUPLARI,
@@ -2417,8 +2457,8 @@ function sayiGruplari(sinif = sayiSinif) {
 const sayiKodlari = gruplar => gruplar.flatMap(g => g.satir.flatMap(r => r.k));
 function sayiBolumuAc(sinif) {
   if (sinif) sayiSinifSec(sinif);
+  rehberSec('sayilar', false);
   switchView('cheatsheet');
-  setTimeout(() => document.getElementById('sayi-karti')?.scrollIntoView({ block: 'start' }), 60);
 }
 function sayiSinifSec(sinif) {
   sayiSinif = sinif; sayiTest = null;
@@ -2426,6 +2466,42 @@ function sayiSinifSec(sinif) {
   renderSayilar();
 }
 function sayiGizleDegistir() { sayiGizli = !sayiGizli; renderSayilar(); }
+let sayiAcik = 'park'; // açık konu (aynı anda bir tane)
+function sayiKonuAc(id) {
+  sayiAcik = sayiAcik === id ? null : id; sayiGizli = false;
+  renderSayilar();
+  const dugme = document.querySelector(`.sayi-konu button[data-konu="${id}"]`);
+  if (!dugme) return;
+  dugme.focus({ preventScroll: true }); // yeniden çizilince klavye odağı kaybolmasın
+  // Üstteki konu kapanınca açılan başlık menünün altında kalabilir: görünür yere getir
+  const konu = dugme.closest('.sayi-konu');
+  if (konu.getBoundingClientRect().top < 140) konu.scrollIntoView({ block: 'start' });
+}
+// Aynı sayıya giden durumlar tek satırda: "5 m → yaya geçidi, kavşak, hemzemin geçit"
+function sayiDegerGruplari(g) {
+  const m = new Map();
+  g.satir.forEach(r => { if (!m.has(r.v)) m.set(r.v, []); m.get(r.v).push(r); });
+  // aynı birimler yan yana, küçükten büyüğe (metreler, sonra dakikalar…)
+  const birimler = [...new Set(g.satir.map(x => sayiBirim(x.v)))], sayi = v => parseFloat(v.replace(/[^\d,]*/, '').replace(',', '.')) || 0;
+  return [...m.entries()].sort(([a], [b]) => birimler.indexOf(sayiBirim(a)) - birimler.indexOf(sayiBirim(b)) || sayi(a) - sayi(b));
+}
+function sayiKonuHtml(g) {
+  const acik = g.id === sayiAcik, degerler = sayiDegerGruplari(g), [ikon, ...ad] = g.ad.split(' ');
+  const cip = degerler.slice(0, 6).map(([v]) => `<i>${esc(v)}</i>`).join('') + (degerler.length > 6 ? `<i class="fazla">+${degerler.length - 6}</i>` : '');
+  return `<section class="sayi-konu${acik ? ' acik' : ''}">
+    <h3><button type="button" data-konu="${g.id}" aria-expanded="${acik}" onclick="sayiKonuAc('${g.id}')"><span class="rehber-ikon" aria-hidden="true">${ikon}</span><span class="sayi-konu-ad">${esc(ad.join(' '))}</span>
+      ${acik ? '' : `<span class="sayi-cipler" aria-hidden="true">${cip}</span>`}<span class="sayi-ok" aria-hidden="true"></span></button></h3>
+    ${acik ? `<div class="sayi-konu-ic">
+      <p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>
+      ${sayiGizli ? `<ul>${g.satir.map(r => sayiSatirHtml(r)).join('')}</ul>`
+        : `<dl class="sayi-tablo">${degerler.map(([v, L]) => `<div><dt>${esc(v)}</dt><dd>${L.map(r => `<span>${esc(r.t)}${r.n ? `<small>${esc(r.n)}</small>` : ''}</span>`).join('')}</dd></div>`).join('')}</dl>`}
+      <div class="sayi-dugmeler">
+        ${g.id !== 'resim' ? `<button class="btn btn-primary" type="button" onclick="sayiTestBaslat('${g.id}')">⚡ Alıştır</button>
+        <button class="btn btn-outline" type="button" aria-pressed="${sayiGizli}" onclick="sayiGizleDegistir()">${sayiGizli ? '👁️ Sayıları göster' : '🙈 Sayıları gizle'}</button>` : ''}
+        <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz('${g.id}')">✍️ Sorularını çöz (${sayiKodlari([g]).length})</button>
+      </div></div>` : ''}
+  </section>`;
+}
 function sayiSorulariniCoz(grupId) {
   const g = sayiGruplari().filter(x => !grupId || x.id === grupId);
   if (g.length) ozelListeAc(grupId ? g[0].ad : 'Sayı soruları', sayiKodlari(g));
@@ -2441,24 +2517,15 @@ function renderSayilar() {
   if (sayiTest) { kap.innerHTML = sayiTestHtml(); return; }
   const gruplar = sayiGruplari();
   const n = sayiKodlari(gruplar).length;
+  if (sayiAcik && !gruplar.some(g => g.id === sayiAcik)) sayiAcik = null;
   kap.innerHTML = `
-    <div class="sign-gruplar" role="group" aria-label="Sınıf">${SAYI_SINIFLARI.map(([id, ad]) =>
+    <div class="sayi-siniflar" role="group" aria-label="Sınıf">${SAYI_SINIFLARI.map(([id, ad]) =>
       `<button type="button" class="hedef-btn${id === sayiSinif ? ' secili' : ''}" aria-pressed="${id === sayiSinif}" onclick="sayiSinifSec('${id}')">${ad}</button>`).join('')}</div>
-    <div class="sayi-dugmeler">
-      <button class="btn btn-primary" type="button" onclick="sayiTestBaslat()">⚡ Hızlı alıştırma</button>
-      <button class="btn btn-outline" type="button" aria-pressed="${sayiGizli}" onclick="sayiGizleDegistir()">${sayiGizli ? '👁️ Sayıları göster' : '🙈 Sayıları gizle, kendini dene'}</button>
+    <div class="sayi-konular">${gruplar.map(sayiKonuHtml).join('')}</div>
+    <div class="sayi-dugmeler sayi-alt">
+      <button class="btn btn-primary" type="button" onclick="sayiTestBaslat()">⚡ Hepsinden hızlı alıştırma</button>
       <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz()">✍️ Sınavdaki gibi çöz (${n} soru)</button>
-    </div>
-    <div class="sayi-gruplar">${gruplar.map(g => `
-      <section class="sayi-grup">
-        <h3>${esc(g.ad)}</h3>
-        <p class="sayi-ipucu">💡 ${esc(g.ipucu)}</p>
-        <ul>${g.satir.map(r => sayiSatirHtml(r)).join('')}</ul>
-        <div class="sayi-dugmeler">
-          ${g.id !== 'resim' ? `<button class="btn btn-outline" type="button" onclick="sayiTestBaslat('${g.id}')">⚡ Alıştır</button>` : ''}
-          <button class="btn btn-outline" type="button" onclick="sayiSorulariniCoz('${g.id}')">✍️ Sorularını çöz (${sayiKodlari([g]).length})</button>
-        </div>
-      </section>`).join('')}</div>`;
+    </div>`;
 }
 
 // Hızlı alıştırma: kısa durum + 4 sayı. Yanlış bilinen, 3 soru sonra yeniden gelir; hepsi bir kez bilinince biter.
@@ -2549,7 +2616,9 @@ const KART_GRUPLARI = [
   ['sembol', '🚛 Gösterge, etiket, sembol', q => ['1.2.34-010', '2.2.22-201', '2.6.05-226', '2.6.05-227', '2.6.05-228', '2.7.05-001', '2.7.05-103', '2.7.05-107', '2.7.05-220', '2.7.05-221', '2.7.05-223', '2.7.09-231'].includes(q.code)
     || (isKod95Question(q) && /Symbol|Schild|Handzeichen|Etikett|Zurrgurt/i.test(q.question_de || ''))]
 ];
-let kartGrubu = 'ALL';
+const KART_ADIM = 24;
+let kartGrubu = 'tehlike';
+let kartSiniri = KART_ADIM; // önce 24 kart; kalan sayısı düğmede yazar
 let kartBellek = null;
 function gorselKartlar() {
   if (kartBellek) return kartBellek;
@@ -2559,14 +2628,15 @@ function gorselKartlar() {
   return kartBellek;
 }
 function kartGrubuSec(grup) {
-  kartGrubu = grup;
+  kartGrubu = grup; kartSiniri = KART_ADIM;
   renderSignFlashcards();
 }
 function kartAc(el) {
   const cevap = el.querySelector('.fc-ans');
   const acik = cevap.style.display !== 'none';
   cevap.style.display = acik ? 'none' : 'block';
-  el.querySelector('.fc-ipucu').textContent = acik ? '👆 Cevabı Görmek İçin Dokun' : '👆 Cevabı Gizle';
+  el.querySelector('.fc-ipucu').textContent = acik ? 'Cevabı göster' : 'Cevabı gizle';
+  el.classList.toggle('acik', !acik);
 }
 function gorselKartHtml({ q }) {
   const sikHarf = a => String.fromCharCode(65 + (q.answers_tr || []).indexOf(a));
@@ -2576,26 +2646,19 @@ function gorselKartHtml({ q }) {
   const cevapDe = (q.answers_de || []).filter(a => a.is_correct && a.text).map(a => a.text).join(' | ');
   const resim = (q.media?.images || [])[0];
   const gorsel = resim
-    ? `<img src="media/${esc(resim)}" alt="${esc(q.code)}" loading="lazy" style="max-height:130px;max-width:100%;object-fit:contain;" />`
+    ? `<img src="media/${esc(resim)}" alt="" loading="lazy" />`
     : `<div class="fc-siklar">${q.answers_tr.filter(a => a.img).map(a =>
         `<span><img src="media/${esc(a.img)}" alt="${sikHarf(a)} levhası" loading="lazy" /><b>${sikHarf(a)}</b></span>`).join('')}</div>`;
   return `
-    <div class="formula-card" style="cursor:pointer;" onclick="kartAc(this)">
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);">
-        <span><b>${esc(q.code)}</b> • ${esc(isKod95Question(q) ? 'Kod 95' : q.category)}</span>
-        <span class="mini-pill">${q.points} Puan</span>
+    <div class="levha-kart" role="button" tabindex="0" onclick="kartAc(this)" onkeydown="if ((event.key === 'Enter' || event.key === ' ') && event.target === this) { event.preventDefault(); kartAc(this); }">
+      <div class="levha-resim">${gorsel}</div>
+      <div class="levha-soru">${esc([q.question_tr, q.pretext_tr].filter(Boolean).join(' '))}</div>
+      <div class="fc-ans" style="display:none;">
+        <p>${esc(cevapTr)}</p>
+        ${q.question_de ? `<small lang="de">${esc(q.question_de)}${cevapDe ? ` → ${esc(cevapDe)}` : ''}</small>` : ''}
+        <button class="btn btn-outline" type="button" onclick="event.stopPropagation(); jumpToQuestionByCode('${esc(q.code)}')">Soruya git (${esc(q.code)})</button>
       </div>
-      <div style="background: var(--media-bg);border-radius:8px;padding:8px;text-align:center;">${gorsel}</div>
-      <div style="font-size:13.5px;font-weight:700;color: var(--text);">${esc([q.question_tr, q.pretext_tr].filter(Boolean).join(' '))}</div>
-      <div style="font-size:11.5px;color:var(--gold-ink);">🇩🇪 ${esc(q.question_de)}</div>
-      <div class="fc-ans" style="display:none;margin-top:6px;padding-top:8px;border-top:1px dashed var(--border-light);font-size:12.5px;">
-        <div style="color:var(--green-ink);font-weight:700;">✓ TR: ${esc(cevapTr)}</div>
-        ${cevapDe ? `<div style="color:var(--muted);margin-top:3px;">✓ DE: ${esc(cevapDe)}</div>` : ''}
-        <button class="btn btn-outline" style="margin-top:8px;padding:5px 10px;font-size:11px;width:100%;" onclick="event.stopPropagation(); jumpToQuestionByCode('${esc(q.code)}')">
-          📚 Soruya Git →
-        </button>
-      </div>
-      <div class="fc-ipucu" style="font-size:11px;color:var(--accent-ink);text-align:center;margin-top:auto;">👆 Cevabı Görmek İçin Dokun</div>
+      <div class="fc-ipucu">Cevabı göster</div>
     </div>`;
 }
 function renderSignFlashcards() {
@@ -2607,20 +2670,23 @@ function renderSignFlashcards() {
     [q.code, q.question_tr, q.question_de, q.question_sade_tr, q.correct_answer_text,
       ...(q.answers_tr || []).filter(a => a.is_correct).flatMap(a => [a.text, a.sade]),
       ...(q.answers_de || []).filter(a => a.is_correct).map(a => a.text)].join(' ').toLowerCase().includes(ara));
+  if (ara && kartGrubu !== 'ALL' && !bulunan.some(k => k.grup === kartGrubu)) kartGrubu = 'ALL'; // aranan başka konudaysa boş ekran gösterme
   const goster = kartGrubu === 'ALL' ? bulunan : bulunan.filter(k => k.grup === kartGrubu);
 
   const sayi = document.getElementById('sign-kart-sayisi');
-  if (sayi) sayi.textContent = `(${goster.length === tum.length ? tum.length : `${goster.length} / ${tum.length}`} Kart)`;
+  if (sayi) sayi.textContent = goster.length > kartSiniri ? `${goster.length} karttan ilk ${kartSiniri} tanesi` : `${goster.length} kart`;
   const gruplar = document.getElementById('sign-gruplar');
   if (gruplar) {
     const kaydirma = gruplar.scrollLeft; // telefonda yana kaydırılan satır başa sarmasın
-    gruplar.innerHTML = [['ALL', 'Tümü'], ...KART_GRUPLARI].map(([id, ad]) => {
+    gruplar.innerHTML = [...KART_GRUPLARI, ['ALL', 'Tümü']].map(([id, ad]) => {
       const n = id === 'ALL' ? bulunan.length : bulunan.filter(k => k.grup === id).length;
       return `<button type="button" class="hedef-btn${id === kartGrubu ? ' secili' : ''}" aria-pressed="${id === kartGrubu}" onclick="kartGrubuSec('${id}')">${ad} (${n})</button>`;
     }).join('');
     gruplar.scrollLeft = kaydirma;
   }
-  grid.innerHTML = goster.map(gorselKartHtml).join('') || '<p style="color:var(--muted);">Aramana uyan kart yok.</p>';
+  grid.innerHTML = goster.slice(0, kartSiniri).map(gorselKartHtml).join('') || '<p style="color:var(--muted);">Aramana uyan kart yok.</p>';
+  const devam = document.getElementById('sign-devam'), kalan = goster.length - kartSiniri;
+  if (devam) devam.innerHTML = kalan > 0 ? `<button class="btn btn-primary" type="button" onclick="kartSiniri = Infinity; renderSignFlashcards()">Kalan ${kalan} kartı göster</button>` : '';
 }
 
 function jumpToQuestionByCode(code) {
